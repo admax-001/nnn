@@ -1,1 +1,11 @@
-node scripts/build.js
+{
+  "name": "nnn-canvas-blog",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A zero-dependency static blog built around an interactive reading canvas.",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "node scripts/build.js"
+  },
+  "engines": { "node": ">=18" }
+}
