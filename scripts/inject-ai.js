@@ -1,0 +1,16 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const out = path.join(root, 'dist');
+const index = path.join(out, 'index.html');
+if (!fs.existsSync(index)) throw new Error('dist/index.html missing; run the static builder first.');
+fs.mkdirSync(path.join(out, 'assets'), { recursive: true });
+fs.copyFileSync(path.join(root, 'src', 'ai.js'), path.join(out, 'assets', 'ai.js'));
+let html = fs.readFileSync(index, 'utf8');
+if (!html.includes('/assets/ai.js')) html = html.replace('</body>', '<script defer src="/assets/ai.js"></script></body>');
+fs.writeFileSync(index, html);
+const cssPath = path.join(out, 'assets', 'site.css');
+let css = fs.readFileSync(cssPath, 'utf8');
+css += '\n.ai-provider{max-width:145px;border:1px solid #e8ebef;background:#fff;border-radius:18px;padding:7px 25px 7px 10px;color:#626a76;font-size:10px;outline:none}.ai-provider:focus{border-color:#b5d7f6}.ai-provider:disabled,.send-button:disabled{opacity:.55;cursor:wait}.ai-answer{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.85;color:#454c56;margin:20px 0}.ai-sources{display:grid;gap:8px;padding:15px;border:1px solid #edf0f3;border-radius:13px;font-size:11px}.ai-sources strong{color:#8e959f;font-size:10px}.ai-sources a{color:#428bcf}.ai-disclaimer,.ai-no-sources{font-size:10px;line-height:1.6;color:#9ba1aa;margin-top:16px}\n@media(max-width:390px){.ai-provider{max-width:115px;padding-left:7px;font-size:9px}}\n';
+fs.writeFileSync(cssPath, css);
