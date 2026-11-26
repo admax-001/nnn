@@ -11,7 +11,27 @@ npx serve dist
 
 Open `dist/index.html` directly if you only need to inspect the generated page. All article text is rendered into static HTML; JavaScript only enhances canvas navigation and discovery.
 
-## Write a post
+## In-site Markdown editor
+
+Open `/editor/` to create or edit Markdown posts, fill in title/date/tags/summary/slug front matter, and see a live preview. Drafts are stored only in that browser's `localStorage`; they are not published until an administrator signs in and selects **Publish to blog**.
+
+The editor is a static page, but publishing is protected by Cloudflare Pages Functions. Configure these Cloudflare Pages **server-side** variables/secrets (never add them to Git or browser build variables):
+
+| Name | Type | Purpose |
+| --- | --- | --- |
+| `EDITOR_PASSWORD` | Secret | Password required to publish |
+| `EDITOR_SESSION_SECRET` | Secret | Random high-entropy secret used to sign short-lived HttpOnly sessions |
+| `GITHUB_TOKEN` | Secret | Fine-grained GitHub token with Contents: Read and write permission for this repository only |
+| `GITHUB_OWNER` | Variable | GitHub owner, for example `admax-001` |
+| `GITHUB_REPO` | Variable | Repository name, for example `nnn` |
+| `GITHUB_BRANCH` | Variable | Target branch, normally `main` |
+| `CLOUDFLARE_PAGES_DEPLOY_HOOK` | Secret (optional) | Pages Deploy Hook URL; if set, the Pages Function POSTs to it after the GitHub commit |
+
+Use a long, unique editor password and generate a random session secret (at least 32 random bytes). Keep the GitHub token repository-scoped and revoke it if it is ever exposed. A GitHub commit automatically triggers a build when this repository is connected to Cloudflare Pages. The optional Pages Deploy Hook explicitly triggers a deployment too; avoid configuring it if the automatic Git integration is sufficient, to prevent duplicate builds. The editor endpoint commits directly to `content/posts/<slug>.md`, so newly published articles become available after the Pages build completes.
+
+The editor's login session is signed, HttpOnly, SameSite=Strict, and short-lived. The publishing endpoint also checks same-origin requests, validates fields and size, and applies a best-effort per-isolate rate limit. Protect the editor password and do not publish secrets or sensitive data. This is a lightweight single-admin editor, not a multi-user CMS.
+
+## Write a post manually
 
 Add a Markdown file under `content/posts/` with YAML-like front matter:
 
@@ -34,18 +54,14 @@ The site remains static-first: without a deployed Pages Function, article browsi
 
 ### Providers
 
-- **Cloudflare Workers AI**: bind a Workers AI resource to the Pages project using the binding name `AI`; set `CF_AI_MODEL` to a model available to your account (for example, a currently supported `@cf/...` model). No API key is put in the client.
-- **OpenRouter**: set `OPENROUTER_API_KEY` as a secret and `OPENROUTER_MODEL` to the exact model ID you want to use. Availability, free-tier eligibility, and limits depend on the selected model and can change; check OpenRouter's official model/pricing pages before choosing one.
+- **Cloudflare Workers AI**: bind a Workers AI resource to the Pages project using the binding name `AI`; set `CF_AI_MODEL` to a model available to your account.
+- **OpenRouter**: set `OPENROUTER_API_KEY` as a secret and `OPENROUTER_MODEL` to the exact model ID you want to use. Availability and free-tier eligibility depend on model and can change.
 
-Set `AI_DEFAULT_PROVIDER` to `cloudflare` or `openrouter` to choose the initial provider shown in the prompt card. The reader can switch providers; the server still checks that the selected provider is configured. Configure secrets and bindings in Cloudflare Pages project settings, separately for Preview and Production as appropriate. Never add keys to repository files, build variables exposed to the browser, or `src/`.
-
-For local function development, use Wrangler Pages dev with the project output directory (`dist`) and configure local bindings/secrets via Wrangler's supported local secrets workflow. A static file server or `file://` does not provide `/api/chat`; the page will show a helpful unavailable message and the static features remain usable.
-
-The function enforces same-origin requests, JSON and prompt/context size limits, a short upstream timeout, output limits, and a best-effort per-isolate request throttle. The throttle is not a distributed quota; consider Cloudflare WAF/rate-limiting rules for a public deployment. Do not send sensitive personal data. AI responses can be inaccurate; verify claims against the cited articles. Provider quotas/pricing are controlled by each provider and are not guaranteed to be free.
+Set `AI_DEFAULT_PROVIDER` to `cloudflare` or `openrouter`. The reader can switch providers; the server checks whether the selected provider is configured. Provider quotas/pricing are controlled by each provider and are not guaranteed to be free.
 
 ## Cloudflare Pages deployment
 
-Set build command to `npm run build` and output directory to `dist`. Pages Functions in the repository's root `functions/` directory are deployed alongside the static output. `_headers` configures security headers and caching; the chat endpoint is same-origin and needs no cross-origin access.
+Set build command to `npm run build` and output directory to `dist`. Pages Functions in the repository's root `functions/` directory are deployed alongside the static output. `_headers` configures security headers and caching.
 
 ## Interactions
 
@@ -53,7 +69,7 @@ Set build command to `npm run build` and output directory to `dist`. Pages Funct
 - Search the canvas from the prompt, toolbar, or `/搜索` command. Use `/摘要`, `/关联`, or `/路径` to explore articles.
 - Type `@` to cite an article as context. Choose 问答, 对照, or 路径 from the mode pill.
 - Natural-language questions can use Cloudflare Workers AI or OpenRouter when configured.
-- Use the outline and reading-flow views, and open the menu for navigation.
+- Visit `/editor/` to write Markdown, preview it, save a local draft, or securely publish to GitHub.
 - First-visit tips and read markers are stored locally in the browser.
 
 The visual language follows the white, cool-gray, black, and cyan-blue direction in the supplied specification; it is an original implementation, not an imitation of any product's proprietary assets.
