@@ -1,11 +1,11 @@
 {
   "name": "nnn-canvas-blog",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "private": true,
   "description": "A zero-dependency static blog built around an interactive reading canvas.",
   "scripts": {
-    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js",
-    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js"
+    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js",
+    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js"
   },
   "engines": { "node": ">=18" }
 }
