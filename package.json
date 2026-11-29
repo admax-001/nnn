@@ -1,16 +1,13 @@
 {
   "name": "nnn-canvas-blog",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "A zero-dependency static blog with a D1-backed admin API.",
   "scripts": {
-    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-theme.js",
-    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-theme.js",
+    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js",
+    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js",
     "test:contract": "node test/api-contract.mjs",
-    "d1:init:preview": "npx wrangler d1 create nnn-preview --local && npx wrangler d1 execute nnn-preview --local --file=migrations/0001_initial_schema.sql && npx wrangler d1 execute nnn-preview --local --file=migrations/0002_auth_attempts.sql",
-    "d1:migrate:preview": "npx wrangler d1 execute nnn-preview --local --file=migrations/0001_initial_schema.sql && npx wrangler d1 execute nnn-preview --local --file=migrations/0002_auth_attempts.sql",
-    "d1:verify:preview": "npx wrangler d1 execute nnn-preview --local --command=\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\"",
-    "pages:dev": "npx wrangler pages dev dist --d1 DB=nnn-preview --compatibility-date=2026-11-29"
+    "test:preview-auth": "node scripts/verify-admin-auth.mjs"
   },
   "engines": { "node": ">=18" }
 }
