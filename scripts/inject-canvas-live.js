@@ -1,0 +1,12 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const out = path.join(root, 'dist');
+const index = path.join(out, 'index.html');
+if (!fs.existsSync(index)) throw new Error('dist/index.html missing; run build first.');
+fs.copyFileSync(path.join(root, 'src', 'canvas-live.js'), path.join(out, 'assets', 'canvas-live.js'));
+let html = fs.readFileSync(index, 'utf8');
+const appScript = '<script src="/assets/app.js" defer></script>';
+if (html.includes(appScript) && !html.includes('/assets/canvas-live.js')) html = html.replace(appScript, '<script src="/assets/canvas-live.js" defer></script>' + appScript);
+fs.writeFileSync(index, html);
