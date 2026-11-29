@@ -1,0 +1,13 @@
+name = "nnn-canvas-blog"
+compatibility_date = "2026-11-29"
+
+# This configuration expects a local D1 preview binding named DB.
+# Replace the preview database name below only if you intentionally rename it.
+[[d1_databases]]
+binding = "DB"
+database_name = "nnn-preview"
+database_id = "nnn-preview-placeholder"
+
+[vars]
+# Never store passwords, bootstrap tokens, or signing secrets here.
+# Set ADMIN_SESSION_SECRET and ADMIN_BOOTSTRAP_TOKEN in Pages secrets.
