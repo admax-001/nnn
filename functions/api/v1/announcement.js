@@ -1,21 +1,12 @@
-import { success, failure, ERROR_CODES } from '../_contract.js';
-
-function json(request, body, init = {}) {
-  const origin = request.headers.get('Origin') || '';
-  const allowed = origin === 'https://n.wyzshy.dpdns.org' || origin === 'https://n.pages.dev';
-  return new Response(JSON.stringify(body), {
-    status: init.status || 200,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'public, max-age=60',
-      'Access-Control-Allow-Origin': allowed ? origin : 'null',
-      'Vary': 'Origin',
-      ...init.headers,
-    },
-  });
-}
-
-export async function onRequest({ request }) {
-  if (request.method !== 'GET') return json(request, failure(ERROR_CODES.NOT_FOUND, 'Method not supported'), { status: 405 });
-  return json(request, success({ id: 'default-announcement', text: '欢迎来到 Canvas 阅读画布。', enabled: true }));
+'use strict';
+import { ERROR_CODES, success } from './_contract.js';
+import { error, json, methodNotAllowed, requireDb, serverError } from './auth/_auth.js';
+export async function onRequest({ request, env }) {
+  if (request.method !== 'GET') return methodNotAllowed('GET');
+  try {
+    const row = await requireDb(env).prepare("SELECT value FROM settings WHERE key='announcement'").first();
+    let announcement = { id: 'announcement', text: '', enabled: false };
+    if (row?.value) { try { const parsed = JSON.parse(row.value); announcement = { ...announcement, ...parsed }; } catch (_) { announcement.text = row.value; } }
+    return json(success(announcement), 200, { 'Cache-Control': 'public, max-age=60' });
+  } catch (_) { return serverError(); }
 }
