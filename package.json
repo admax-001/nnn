@@ -1,11 +1,11 @@
 {
   "name": "nnn-canvas-blog",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "private": true,
-  "description": "A zero-dependency blog with D1-backed content management.",
+  "description": "A zero-dependency D1-backed blog with rendered Markdown article views.",
   "scripts": {
-    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-admin-terms.js && node scripts/inject-admin-trash.js && node scripts/inject-announcement.js",
-    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-admin-terms.js && node scripts/inject-admin-trash.js && node scripts/inject-announcement.js",
+    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-admin-terms.js && node scripts/inject-admin-trash.js && node scripts/inject-announcement.js && node scripts/inject-dynamic-post.js && node scripts/inject-markdown-style.js",
+    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-admin-terms.js && node scripts/inject-admin-trash.js && node scripts/inject-announcement.js && node scripts/inject-dynamic-post.js && node scripts/inject-markdown-style.js",
     "test:contract": "node test/api-contract.mjs",
     "test:preview-auth": "node scripts/verify-admin-auth.mjs"
   },
