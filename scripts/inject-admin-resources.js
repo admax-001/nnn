@@ -8,15 +8,26 @@ const assets = path.join(out, 'assets');
 fs.copyFileSync(path.join(root, 'src', 'admin-resources.js'), path.join(assets, 'admin-resources.js'));
 fs.copyFileSync(path.join(root, 'src', 'editor-media.js'), path.join(assets, 'editor-media.js'));
 fs.copyFileSync(path.join(root, 'src', 'markdown-renderer.js'), path.join(assets, 'markdown-renderer.js'));
+
+// inject-admin-pages.js currently generates the standard module pages, but not
+// every resource route (notably readers and projects). Reuse the generated
+// pages shell so every resource still gets the admin layout and shared assets.
+const template = path.join(adminRoot, 'pages', 'index.html');
+if (!fs.existsSync(template)) throw new Error('dist/admin/pages/index.html missing; run scripts/inject-admin-pages.js first.');
+
 for (const name of ['pages', 'comments', 'media', 'readers', 'projects']) {
   const directory = path.join(adminRoot, name);
   const file = path.join(directory, 'index.html');
-  if (!fs.existsSync(file)) throw new Error(`dist/admin/${name}/index.html missing; run admin page generation first.`);
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(directory, { recursive: true });
+    fs.copyFileSync(template, file);
+  }
   let html = fs.readFileSync(file, 'utf8');
   const scriptTag = '<script src="/assets/admin-resources.js" defer></script>';
   if (!html.includes(scriptTag)) html = html.replace('</body>', `${scriptTag}</body>`);
   fs.writeFileSync(file, html);
 }
+
 const editorPage = path.join(out, 'editor', 'index.html');
 if (fs.existsSync(editorPage)) {
   let html = fs.readFileSync(editorPage, 'utf8');
@@ -27,6 +38,7 @@ if (fs.existsSync(editorPage)) {
   if (!html.includes(mediaScript)) html = html.replace(editorScript, `${editorScript}${mediaScript}`);
   fs.writeFileSync(editorPage, html);
 }
+
 const navPath = path.join(adminRoot, 'index.html');
 if (fs.existsSync(navPath)) {
   let html = fs.readFileSync(navPath, 'utf8');
