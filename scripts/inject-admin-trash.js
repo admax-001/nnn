@@ -1,0 +1,16 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const out = path.join(root, 'dist');
+const postsPage = path.join(out, 'admin', 'posts', 'index.html');
+const trashDir = path.join(out, 'admin', 'posts', 'trash');
+if (!fs.existsSync(postsPage)) throw new Error('dist/admin/posts/index.html missing; run admin page generation first.');
+fs.mkdirSync(trashDir, { recursive: true });
+const trashPage = path.join(trashDir, 'index.html');
+let html = fs.readFileSync(postsPage, 'utf8');
+const tag = '<script src="/assets/admin-trash.js" defer></script>';
+if (!html.includes(tag)) html = html.replace('</body>', `${tag}</body>`);
+fs.writeFileSync(trashPage, html);
+fs.writeFileSync(postsPage, html);
+fs.copyFileSync(path.join(root, 'src', 'admin-trash.js'), path.join(out, 'assets', 'admin-trash.js'));

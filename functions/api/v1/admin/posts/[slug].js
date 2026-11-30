@@ -21,10 +21,34 @@ export async function onRequest({ request, env, params }) {
     if (!row) return error(ERROR_CODES.NOT_FOUND, '文章不存在。', 404);
     if (request.method === 'GET') return json(success(mapPost(row)));
     if (request.method === 'DELETE') {
+      if (row.deleted_at) return error(ERROR_CODES.VALIDATION, '文章已在回收站。', 409);
       await db.prepare("UPDATE posts SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE slug = ? AND deleted_at IS NULL").bind(slug).run();
-      return json(success({ slug, deleted: true }));
+      return json(success({ slug, deleted: true, permanent: false }));
     }
-    if (!['PUT', 'PATCH'].includes(request.method)) return methodNotAllowed('GET, PUT, PATCH, DELETE');
+    if (request.method === 'POST') {
+      let body;
+      try { body = await parseJson(request); } catch (_) { return error(ERROR_CODES.VALIDATION, '请求 JSON 无效或过大。', 400); }
+      if (body?.action === 'restore') {
+        if (!row.deleted_at) return error(ERROR_CODES.VALIDATION, '文章不在回收站。', 409);
+        await db.prepare("UPDATE posts SET deleted_at = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE slug = ? AND deleted_at IS NOT NULL").bind(slug).run();
+        const restored = await db.prepare('SELECT * FROM posts WHERE slug = ?').bind(slug).first();
+        return json(success({ post: mapPost(restored), restored: true }));
+      }
+      if (body?.action === 'purge') {
+        if (!row.deleted_at) return error(ERROR_CODES.VALIDATION, '只能永久删除回收站中的文章。', 409);
+        const statements = [
+          db.prepare('DELETE FROM post_tags WHERE post_slug = ?').bind(slug),
+          db.prepare('DELETE FROM post_categories WHERE post_slug = ?').bind(slug),
+          db.prepare('DELETE FROM post_reads WHERE post_slug = ?').bind(slug),
+          db.prepare('DELETE FROM posts WHERE slug = ? AND deleted_at IS NOT NULL').bind(slug),
+        ];
+        await db.batch(statements);
+        return json(success({ slug, deleted: true, permanent: true }));
+      }
+      return error(ERROR_CODES.VALIDATION, 'action 仅支持 restore 或 purge。', 422);
+    }
+    if (!['PUT', 'PATCH'].includes(request.method)) return methodNotAllowed('GET, PUT, PATCH, DELETE, POST');
+    if (row.deleted_at) return error(ERROR_CODES.VALIDATION, '请先恢复文章后再编辑。', 409);
     let body; try { body = await parseJson(request); } catch (_) { return error(ERROR_CODES.VALIDATION, '请求 JSON 无效或过大。', 400); }
     const fields = {};
     const allowed = ['title', 'summary', 'content', 'tags', 'draft', 'type', 'scheduledAt'];
