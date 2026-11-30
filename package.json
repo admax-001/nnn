@@ -1,11 +1,11 @@
 {
   "name": "nnn-canvas-blog",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "private": true,
-  "description": "A zero-dependency static blog with a D1-backed admin API.",
+  "description": "A zero-dependency static blog with D1-backed content management.",
   "scripts": {
-    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-announcement.js",
-    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-announcement.js",
+    "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-admin-terms.js && node scripts/inject-announcement.js",
+    "dev": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin.js && node scripts/inject-admin-entry.js && node scripts/inject-admin-pages.js && node scripts/inject-admin-auth.js && node scripts/inject-admin-theme.js && node scripts/inject-admin-auth-css.js && node scripts/inject-admin-crud.js && node scripts/inject-admin-terms.js && node scripts/inject-announcement.js",
     "test:contract": "node test/api-contract.mjs",
     "test:preview-auth": "node scripts/verify-admin-auth.mjs"
   },
