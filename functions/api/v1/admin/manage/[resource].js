@@ -2,9 +2,8 @@
 import { ERROR_CODES } from '../../_contract.js';
 import { error } from '../auth/_auth.js';
 import { collection } from './_manage.js';
-const resources = new Set(['pages', 'comments', 'assets', 'readers', 'projects']);
-export async function onRequest({ request, env, params }) {
-  const resource = params?.resource;
-  if (!resources.has(resource)) return error(ERROR_CODES.NOT_FOUND, '资源不存在。', 404);
-  return collection(request, env, resource);
+const resources = new Set(['pages','comments','assets','readers','projects']);
+export async function onRequest({request,env,params}) {
+  if(!resources.has(params?.resource)) return error(ERROR_CODES.NOT_FOUND,'资源不存在。',404);
+  return collection(request,env,params.resource);
 }

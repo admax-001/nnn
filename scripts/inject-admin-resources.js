@@ -5,22 +5,27 @@ const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'dist');
 const adminRoot = path.join(out, 'admin');
 const assets = path.join(out, 'assets');
-const source = path.join(root, 'src', 'admin-resources.js');
-const scriptPath = path.join(assets, 'admin-resources.js');
-fs.copyFileSync(source, scriptPath);
+fs.copyFileSync(path.join(root, 'src', 'admin-resources.js'), path.join(assets, 'admin-resources.js'));
+fs.copyFileSync(path.join(root, 'src', 'editor-media.js'), path.join(assets, 'editor-media.js'));
+fs.copyFileSync(path.join(root, 'src', 'markdown-renderer.js'), path.join(assets, 'markdown-renderer.js'));
 for (const name of ['pages', 'comments', 'media', 'readers', 'projects']) {
   const directory = path.join(adminRoot, name);
   const file = path.join(directory, 'index.html');
-  if (!fs.existsSync(file)) {
-    fs.mkdirSync(directory, { recursive: true });
-    const template = path.join(adminRoot, 'pages', 'index.html');
-    if (!fs.existsSync(template)) throw new Error('admin pages have not been generated.');
-    fs.copyFileSync(template, file);
-  }
+  if (!fs.existsSync(file)) throw new Error(`dist/admin/${name}/index.html missing; run admin page generation first.`);
   let html = fs.readFileSync(file, 'utf8');
-  const tag = '<script src="/assets/admin-resources.js" defer></script>';
-  if (!html.includes(tag)) html = html.replace('</body>', `${tag}</body>`);
+  const scriptTag = '<script src="/assets/admin-resources.js" defer></script>';
+  if (!html.includes(scriptTag)) html = html.replace('</body>', `${scriptTag}</body>`);
   fs.writeFileSync(file, html);
+}
+const editorPage = path.join(out, 'editor', 'index.html');
+if (fs.existsSync(editorPage)) {
+  let html = fs.readFileSync(editorPage, 'utf8');
+  const editorScript = '<script src="/assets/editor.js" defer></script>';
+  const rendererScript = '<script src="/assets/markdown-renderer.js" defer></script>';
+  const mediaScript = '<script src="/assets/editor-media.js" defer></script>';
+  if (!html.includes(rendererScript)) html = html.replace(editorScript, `${rendererScript}${editorScript}`);
+  if (!html.includes(mediaScript)) html = html.replace(editorScript, `${editorScript}${mediaScript}`);
+  fs.writeFileSync(editorPage, html);
 }
 const navPath = path.join(adminRoot, 'index.html');
 if (fs.existsSync(navPath)) {
