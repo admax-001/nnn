@@ -1,13 +1,15 @@
-# D1 schema groundwork
+# D1 schema and migration notes
 
-The first D1 step is a schema migration only. It does not create an administrator, expose write endpoints, or move existing Markdown files into D1. The current static Markdown build remains the source of truth until a later migration step is implemented and deployed.
+Cloudflare Pages Functions use a D1 database binding named `DB`. Create a database in the target Cloudflare account, add it to the Pages project under **Settings → Functions → D1 database bindings**, and apply the SQL migrations in order. Never commit database credentials or secrets.
 
-After creating a D1 database in the intended Cloudflare account, apply the schema to a preview database first, inspect it, and then apply to production:
+The initial schema does not create an administrator. After applying the required migrations and configuring Pages secrets, bootstrap the first admin using the one-time endpoint described in `docs/admin-auth.md`.
+
+Apply SQL migrations to the selected remote database with Wrangler, for example:
 
 ```sh
 npx wrangler d1 execute <DATABASE_NAME> --remote --file=migrations/0001_initial_schema.sql
 ```
 
-Do not put database IDs, passwords, signing keys, or API tokens in this migration or in client-side code. There is intentionally no seeded admin account; the single-admin unique index is only a database safeguard, not an account bootstrap or authentication mechanism.
+Continue in migration order for the SQL migration files applicable to the deployed code. Review each migration before applying it to production and back up data where appropriate. Do not execute migrations against an unrelated database.
 
-Tables cover administrator identity metadata, posts/notes, pages, comments, friend links, skills, key-value settings, anonymous daily visitor aggregates, API counters, Q&A logs, registered assets, moments, quick notes, and projects. Actual API routes should be added in later steps with server-side authorization and input validation before any write operation is enabled.
+Tables cover administrator identity metadata, posts/notes, pages, comments, friend links, skills, settings, anonymous visitor aggregates, API counters, Q&A logs, registered external media metadata, moments, quick notes, and projects. The Pages deployment and binding workflow is documented in `docs/cloudflare-pages-deployment.md`.
