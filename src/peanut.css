@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+:root {
+  --peanut-red: #F52F4F;
+  --peanut-red-hover: #DE2342;
+  --peanut-red-soft: #FFF1F3;
+  --peanut-bg: #FFFFFF;
+  --peanut-surface: #F7F7F7;
+  --peanut-surface-2: #FAFAFA;
+  --peanut-ink: #303030;
+  --peanut-muted: #888888;
+  --peanut-border: #F0F0F0;
+  --peanut-border-strong: #E4E4E4;
+
+  --verified-fg: #1E7A50;
+  --verified-bg: #EEF8F2;
+  --doubt-fg: #B85D0E;
+  --doubt-bg: #FFF6EB;
+  --unverified-fg: #666B73;
+  --unverified-bg: #F3F4F6;
+
+  --angle-official-bg: #F2F6FC;
+  --angle-official-fg: #1D4573;
+  --angle-official-line: #D5E2F2;
+  --angle-business-bg: #FFF7EE;
+  --angle-business-fg: #8A4B11;
+  --angle-business-line: #F0DAC1;
+  --angle-public-bg: #F0F8F4;
+  --angle-public-fg: #1E6446;
+  --angle-public-line: #CBE5D8;
+  --angle-rumor-bg: #F6F6F7;
+  --angle-rumor-fg: #52565E;
+  --angle-rumor-line: #DCDDE1;
+
+  --font-display: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-body: "DM Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--peanut-bg);
+    color: var(--peanut-ink);
+    font-family: var(--font-body);
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--peanut-bg);
+    color: var(--peanut-ink);
+    overflow-x: hidden;
+  }
+
+  button, a, input, textarea, select {
+    font-family: inherit;
+  }
+
+  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 2px solid var(--peanut-red);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.peanut-shadow-soft {
+  box-shadow: 0 2px 12px rgba(24, 24, 27, 0.045);
+}
+
+.peanut-shadow-card {
+  box-shadow: 0 4px 20px rgba(24, 24, 27, 0.06);
+}
+
+.peanut-skeleton {
+  background: linear-gradient(90deg, #F4F4F5 25%, #ECECEE 50%, #F4F4F5 75%);
+  background-size: 200% 100%;
+  animation: peanut-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes peanut-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .peanut-skeleton {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

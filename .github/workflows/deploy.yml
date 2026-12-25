@@ -1,0 +1,39 @@
+name: Deploy Peanut Backend & Assets
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: bunx tsc --noEmit
+
+      - name: Build frontend, admin workbench, and Hono Worker bundle
+        run: bun run build
+
+      - name: Run API contract & backend unit tests
+        run: |
+          bun run test:contract
+          node test/backend.test.mjs
+
+      - name: Deploy to Cloudflare Workers (main branch only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

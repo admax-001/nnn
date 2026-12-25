@@ -1,6 +1,11 @@
-# Cloudflare Workers + Static Assets configuration (compatible with `npx wrangler deploy`).
-# Bind the D1 database (`DB`) and set Secrets (e.g. GEMINI_API_KEY, GITHUB_TOKEN, etc.)
-# in Cloudflare Dashboard > Workers & Pages > Settings > Variables and Secrets.
+# Cloudflare Workers + Static Assets + D1 + KV + Queues + Cron
+# Set secrets via `npx wrangler secret put <NAME>`:
+#   IMG_API_TOKEN
+#   ADMIN_SESSION_SECRET
+#   GEMINI_API_KEY (optional)
+#   TURNSTILE_SECRET_KEY (optional)
+#   STORAGE_API_TOKEN (optional for CustomStorageProvider)
+
 name = "nnn-canvas-blog"
 main = "src/worker.js"
 compatibility_date = "2025-12-01"
@@ -11,8 +16,55 @@ directory = "./dist"
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
-# D1 database binding
+[vars]
+IMAGE_UPLOAD_STRATEGY = "imgbed-api"
+IMG_API_URL = "https://tk.wyzshy.dpdns.org/upload"
+IMG_BASE_URL = "https://tk.wyzshy.dpdns.org"
+MAX_IMAGE_SIZE_MB = "5"
+MAX_VIDEO_SIZE_MB = "25"
+STORAGE_ALLOWED_HOSTS = "tk.wyzshy.dpdns.org"
+STORAGE_BASE_URL = "https://tk.wyzshy.dpdns.org"
+STORAGE_PUBLIC_BASE_URL = "https://tk.wyzshy.dpdns.org"
+
+# D1 唯一核心业务数据库
 [[d1_databases]]
 binding = "DB"
 database_name = "nnn"
 database_id = "949a7392-5c06-48b9-9be6-4c2c17ec3f8c"
+
+# Cloudflare KV 缓存（创建后取消注释并填入真实 ID）
+# [[kv_namespaces]]
+# binding = "CACHE_KV"
+# id = "<REPLACE_WITH_KV_NAMESPACE_ID>"
+
+# Cloudflare Queues 异步分析任务（创建后取消注释）
+# [[queues.producers]]
+# binding = "ANALYSIS_QUEUE"
+# queue = "peanut-analysis-queue"
+#
+# [[queues.consumers]]
+# queue = "peanut-analysis-queue"
+# max_batch_size = 5
+# max_retries = 3
+
+# Workers AI（可选）
+# [ai]
+# binding = "AI"
+
+# Cron Triggers 定时清理与维护
+[triggers]
+crons = ["0 */6 * * *"]
+
+[env.staging]
+name = "peanut-staging"
+[env.staging.vars]
+IMAGE_UPLOAD_STRATEGY = "imgbed-api"
+IMG_API_URL = "https://tk.wyzshy.dpdns.org/upload"
+IMG_BASE_URL = "https://tk.wyzshy.dpdns.org"
+
+[env.production]
+name = "peanut-production"
+[env.production.vars]
+IMAGE_UPLOAD_STRATEGY = "imgbed-api"
+IMG_API_URL = "https://tk.wyzshy.dpdns.org/upload"
+IMG_BASE_URL = "https://tk.wyzshy.dpdns.org"

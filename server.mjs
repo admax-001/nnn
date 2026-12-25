@@ -3,9 +3,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { analyzeContentRequest } from './server-analyzer.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(__filename);
@@ -372,6 +371,11 @@ function buildEnv(db) {
 
   return {
     ...process.env,
+    IMAGE_UPLOAD_STRATEGY: process.env.IMAGE_UPLOAD_STRATEGY || 'imgbed-api',
+    IMG_API_URL: process.env.IMG_API_URL || 'https://tk.wyzshy.dpdns.org/upload',
+    IMG_BASE_URL: process.env.IMG_BASE_URL || 'https://tk.wyzshy.dpdns.org',
+    MAX_IMAGE_SIZE_MB: process.env.MAX_IMAGE_SIZE_MB || '5',
+    MAX_VIDEO_SIZE_MB: process.env.MAX_VIDEO_SIZE_MB || '25',
     DB: db,
     ADMIN_SESSION_SECRET: fallbackSessionSecret,
     ...(process.env.ADMIN_BOOTSTRAP_TOKEN ? {} : { ALLOW_FIRST_RUN_SETUP: 'true' }),
@@ -574,7 +578,7 @@ function sendHtmlResponse(req, res, statusCode, html) {
 async function start() {
   const { db, sqliteDb } = initDatabase();
   const env = buildEnv(db);
-  const routes = await loadRoutes();
+  const { default: worker } = await import('./dist-worker/worker.mjs');
 
   const server = http.createServer(async (req, res) => {
     const rawUrl = req.url || '/';
@@ -589,278 +593,21 @@ async function start() {
 
     const pathname = parsedUrl.pathname;
 
-    if (pathname === '/api/health') {
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, mode: 'node-sqlite-d1' }));
-      return;
-    }
-
-    if (pathname === '/api/v1/analyze' && (req.method || 'GET').toUpperCase() === 'POST') {
-      const originHost = req.headers.origin ? (() => { try { return new URL(req.headers.origin).host; } catch { return ''; } })() : '';
-      const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-      if (originHost && reqHost && originHost !== reqHost) {
-        res.statusCode = 403;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ code: 403001, message: '仅允许本站同源请求。', data: null }));
-        return;
-      }
-      try {
-        const chunks = [];
-        let totalBytes = 0;
-        const maxBodyBytes = 8 * 1024 * 1024;
-        for await (const chunk of req) {
-          totalBytes += chunk.length;
-          if (totalBytes > maxBodyBytes) {
-            res.statusCode = 413;
-            res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ code: 413001, message: '上传内容过大，请控制视频截图或图片在 6MB 以内。', data: null }));
-            return;
-          }
-          chunks.push(chunk);
-        }
-        let body;
-        try {
-          body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        } catch {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ code: 400001, message: '请求 JSON 格式无效。', data: null }));
-          return;
-        }
-        const analyzed = await analyzeContentRequest(body);
-        const r = analyzed.result;
-        const info = sqliteDb.prepare(`
-          INSERT INTO content_analyses (
-            mode, content_type, source_url, title, summary, overall_verdict,
-            auth_score, time_score, acc_score, result_json, source_meta_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          analyzed.mode,
-          r.contentType,
-          analyzed.sourceUrl,
-          r.title,
-          r.summary,
-          r.overallVerdict,
-          r.authenticity.score,
-          r.timeliness.score,
-          r.accuracy.score,
-          JSON.stringify(r),
-          JSON.stringify(analyzed.sourceMeta || {})
-        );
-        const saved = sqliteDb.prepare('SELECT id, created_at FROM content_analyses WHERE id = ?').get(info.lastInsertRowid);
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify({
-          code: 0,
-          message: 'ok',
-          data: {
-            id: Number(saved?.id || info.lastInsertRowid),
-            createdAt: saved?.created_at || new Date().toISOString(),
-            mode: analyzed.mode,
-            sourceUrl: analyzed.sourceUrl,
-            sourceMeta: analyzed.sourceMeta,
-            fetchWarning: analyzed.fetchWarning,
-            result: r,
-          },
-        }));
-      } catch (err) {
-        const status = Number(err?.status) || 500;
-        res.statusCode = status;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify({
-          code: Number(err?.code) || status,
-          message: err?.message || '分析请求处理失败，请稍后重试。',
-          data: err?.meta || null,
-        }));
-      }
-      return;
-    }
-
-    if (pathname === '/api/v1/analyses' && (req.method || 'GET').toUpperCase() === 'GET') {
-      try {
-        const rows = sqliteDb.prepare(`
-          SELECT id, mode, content_type, source_url, title, summary, overall_verdict,
-                 auth_score, time_score, acc_score, created_at
-          FROM content_analyses
-          ORDER BY id DESC
-          LIMIT 30
-        `).all();
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify({
-          code: 0,
-          message: 'ok',
-          data: {
-            items: rows.map(row => ({
-              id: Number(row.id),
-              mode: row.mode,
-              contentType: row.content_type,
-              sourceUrl: row.source_url,
-              title: row.title,
-              summary: row.summary,
-              overallVerdict: row.overall_verdict,
-              authScore: Number(row.auth_score),
-              timeScore: Number(row.time_score),
-              accScore: Number(row.acc_score),
-              createdAt: row.created_at,
-            })),
-          },
-        }));
-      } catch (err) {
-        console.error('[server] list analyses error:', err);
-        res.statusCode = 500;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ code: 500, message: '读取历史记录失败。', data: null }));
-      }
-      return;
-    }
-
-    const analysisDetailMatch = pathname.match(/^\/api\/v1\/analyses\/(\d+)$/);
-    if (analysisDetailMatch) {
-      const id = Number(analysisDetailMatch[1]);
-      const method = (req.method || 'GET').toUpperCase();
-      if (method === 'GET') {
-        const row = sqliteDb.prepare('SELECT * FROM content_analyses WHERE id = ? LIMIT 1').get(id);
-        if (!row) {
-          res.statusCode = 404;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ code: 404, message: '未找到该核查记录。', data: null }));
-          return;
-        }
-        let result = null;
-        let sourceMeta = null;
-        try { result = JSON.parse(row.result_json); } catch {}
-        try { sourceMeta = JSON.parse(row.source_meta_json || 'null'); } catch {}
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify({
-          code: 0,
-          message: 'ok',
-          data: {
-            id: Number(row.id),
-            mode: row.mode,
-            sourceUrl: row.source_url,
-            sourceMeta,
-            createdAt: row.created_at,
-            result,
-          },
-        }));
-        return;
-      }
-      if (method === 'DELETE') {
-        const originHost = req.headers.origin ? (() => { try { return new URL(req.headers.origin).host; } catch { return ''; } })() : '';
-        const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-        if (originHost && reqHost && originHost !== reqHost) {
-          res.statusCode = 403;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ code: 403001, message: '仅允许本站同源请求。', data: null }));
-          return;
-        }
-        sqliteDb.prepare('DELETE FROM content_analyses WHERE id = ?').run(id);
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ code: 0, message: 'ok', data: { id, deleted: true } }));
-        return;
-      }
-    }
-
-    if (pathname === '/api/v1/admin/system-status' && (req.method || 'GET').toUpperCase() === 'GET') {
-      const originHost = req.headers.origin ? (() => { try { return new URL(req.headers.origin).host; } catch { return ''; } })() : '';
-      const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-      if (originHost && reqHost && originHost !== reqHost) {
-        res.statusCode = 403;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ code: 403001, message: '只允许本站同源请求。', data: null }));
-        return;
-      }
-      try {
-        const request = await toWebRequest(req, parsedUrl.pathname + parsedUrl.search);
-        const { getAdminSession } = await import('./functions/api/v1/auth/_auth.js');
-        const user = await getAdminSession(request, env);
-        if (!user) {
-          res.statusCode = 401;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ code: 401, message: '请先登录管理员账号。', data: null }));
-          return;
-        }
-        const safeCount = sql => {
-          try { return Number(sqliteDb.prepare(sql).get()?.count || 0); } catch { return 0; }
-        };
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify({
-          code: 0,
-          message: 'ok',
-          data: {
-            hasGeminiKey: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
-            hasGithubSync: Boolean(process.env.GITHUB_TOKEN && process.env.GITHUB_OWNER && process.env.GITHUB_REPO),
-            hasDeployHook: Boolean(process.env.CLOUDFLARE_PAGES_DEPLOY_HOOK),
-            nodeVersion: process.version,
-            uptimeSec: Math.round(process.uptime()),
-            counts: {
-              analyses: safeCount('SELECT COUNT(*) AS count FROM content_analyses'),
-              postsPublished: safeCount("SELECT COUNT(*) AS count FROM posts WHERE type = 'post' AND deleted_at IS NULL AND draft = 0"),
-              postsDraft: safeCount("SELECT COUNT(*) AS count FROM posts WHERE type = 'post' AND deleted_at IS NULL AND draft = 1"),
-              postsTrash: safeCount("SELECT COUNT(*) AS count FROM posts WHERE type = 'post' AND deleted_at IS NOT NULL"),
-              categories: safeCount('SELECT COUNT(*) AS count FROM categories'),
-              tags: safeCount('SELECT COUNT(*) AS count FROM tags'),
-              friends: safeCount('SELECT COUNT(*) AS count FROM friends'),
-              skills: safeCount('SELECT COUNT(*) AS count FROM skills'),
-            },
-          },
-        }));
-      } catch (err) {
-        console.error('[server] system-status error:', err);
-        res.statusCode = 500;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ code: 500, message: '读取系统状态失败。', data: null }));
-      }
-      return;
-    }
-
     if (pathname.startsWith('/api/')) {
-      const matched = matchRoute(routes, pathname);
-      if (!matched) {
-        res.statusCode = 404;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ code: 404, message: 'API route not found', data: null }));
-        return;
-      }
-
-      const method = (req.method || 'GET').toUpperCase();
-      const methodKey = `onRequest${method.charAt(0)}${method.slice(1).toLowerCase()}`;
-      const handler = matched.route.mod[methodKey] || matched.route.mod.onRequest;
-      if (typeof handler !== 'function') {
-        res.statusCode = 405;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ code: 405, message: 'Method not allowed', data: null }));
-        return;
-      }
-
       try {
         const request = await toWebRequest(req, parsedUrl.pathname + parsedUrl.search);
-        const context = {
-          request,
-          env,
-          params: matched.params,
-          data: {},
+        const ctx = {
           waitUntil() {},
-          next: async () => new Response('Not Found', { status: 404 }),
+          passThroughOnException() {},
         };
-        const response = await handler(context);
+        const response = await worker.fetch(request, env, ctx);
         await sendWebResponse(res, response);
       } catch (err) {
-        console.error('[server] API error on', pathname, err);
+        console.error('[server] Worker API error on', pathname, err);
         if (!res.headersSent) {
           res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ code: 500, message: 'Internal Server Error', data: null }));
+          res.end(JSON.stringify({ success: false, error: { code: 'INTERNAL_ERROR', message: '服务处理请求时发生异常。' } }));
         }
       }
       return;
@@ -917,7 +664,7 @@ async function start() {
   });
 
   server.listen(PORT, HOST, () => {
-    console.log(`Canvas server listening on http://${HOST}:${PORT} (${routes.length} API routes, in-memory SQLite D1)`);
+    console.log(`Peanut Hono+D1 server listening on http://${HOST}:${PORT} (in-memory SQLite D1 via dist-worker/worker.mjs)`);
   });
 }
 
