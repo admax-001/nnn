@@ -6,17 +6,28 @@
 
   const STORAGE_THEME = 'canvas-wb-theme-v1';
   const STORAGE_WIDTHS = 'canvas-wb-widths-v1';
+  const STORAGE_CANVAS_OPEN = 'canvas-wb-canvas-nav-open-v1';
+  const STORAGE_PINBOARD = 'canvas-wb-pinboard-v1';
+  const STORAGE_SPARK_HISTORY = 'canvas-wb-spark-history-v1';
+
+  const CANVAS_CHILDREN = [
+    { id: 'canvas', icon: '⊞', label: '画布全景' },
+    { id: 'canvasMap', icon: '✦', label: '知识星图' },
+    { id: 'canvasNotes', icon: '◧', label: '灵感便签墙' },
+    { id: 'canvasSpark', icon: '◈', label: '选题抽卡' },
+  ];
+  const CANVAS_SUB_IDS = new Set(CANVAS_CHILDREN.map(c => c.id));
 
   const MODULES = [
     { id: 'dashboard', group: '总览与核查', icon: '◫', label: '数据概览' },
     { id: 'analyses', group: '总览与核查', icon: '◎', label: '核查记录' },
-    { id: 'canvas', group: '内容与画布', icon: '⊞', label: '阅读画布' },
+    { id: 'canvas', group: '内容与画布', icon: '⊞', label: '阅读画布', children: CANVAS_CHILDREN },
     { id: 'posts', group: '内容与画布', icon: '▤', label: '文章管理' },
     { id: 'terms', group: '内容与画布', icon: '▦', label: '分类与标签' },
     { id: 'announcement', group: '内容与画布', icon: '◷', label: '全站公告' },
-    { id: 'moments', group: '内容与画布', icon: '◈', label: '个人动态' },
+    { id: 'moments', group: '内容与画布', icon: '◇', label: '个人动态' },
     { id: 'music', group: '媒体资产', icon: '♪', label: '音乐管理' },
-    { id: 'honors', group: '媒体资产', icon: '✦', label: '荣誉墙' },
+    { id: 'honors', group: '媒体资产', icon: '✧', label: '荣誉墙' },
     { id: 'albums', group: '媒体资产', icon: '▧', label: '相册管理' },
     { id: 'heroBg', group: '站点与系统', icon: '▣', label: '首页背景' },
     { id: 'friends', group: '站点与系统', icon: '⌁', label: '友链管理' },
@@ -27,15 +38,45 @@
     { id: 'system', group: '站点与系统', icon: '⛨', label: '系统与安全' },
   ];
 
-  const SINGLE_PANE_MODULES = new Set(['dashboard', 'terms', 'announcement', 'skills', 'system']);
+  const ALL_MODULE_IDS = new Set([
+    ...MODULES.map(m => m.id),
+    ...CANVAS_CHILDREN.map(c => c.id),
+  ]);
+  const SINGLE_PANE_MODULES = new Set(['dashboard', 'terms', 'announcement', 'skills', 'system', 'canvasMap', 'canvasNotes', 'canvasSpark']);
 
   const initialHash = String(location.hash || '').replace(/^#/, '');
-  const initialModule = MODULES.some(m => m.id === initialHash) ? initialHash : 'dashboard';
+  const initialModule = ALL_MODULE_IDS.has(initialHash) ? initialHash : 'dashboard';
+
+  function loadJsonStorage(key, fallback) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+      return parsed ?? fallback;
+    } catch { return fallback; }
+  }
+  function saveJsonStorage(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  }
+
+  const defaultPinNotes = () => [
+    { id: 'pin-1', text: '线索待查：核对热点短视频的原始发布时间与剪辑前全文', tone: 'ochre', x: 32, y: 28, rot: -1.5, pinned: true },
+    { id: 'pin-2', text: '写作角度：用「官方政策 / 商业逐利 / 民生公正」拆解同一个公共事件', tone: 'sky', x: 292, y: 46, rot: 1.4, pinned: false },
+    { id: 'pin-3', text: '画布灵感：把高频标签连成专题阅读路径，方便读者连续追更', tone: 'jade', x: 548, y: 30, rot: -1.1, pinned: false },
+  ];
 
   const state = {
     authenticated: false,
     user: null,
     activeModule: initialModule,
+    canvasNavOpen: localStorage.getItem(STORAGE_CANVAS_OPEN) !== '0',
+    mapFilter: 'all',
+    mapLayout: 'radial',
+    mapZoom: 1,
+    mapSelectedNodeId: null,
+    pinTone: 'paper',
+    pinNotes: loadJsonStorage(STORAGE_PINBOARD, defaultPinNotes()),
+    sparkMode: 'angle',
+    sparkCurrent: null,
+    sparkHistory: loadJsonStorage(STORAGE_SPARK_HISTORY, []),
     mobileView: 'list',
     theme: localStorage.getItem(STORAGE_THEME) === 'dark' ? 'dark' : 'light',
     widths: loadWidths(),
@@ -297,7 +338,7 @@
       <div class="wb-gh-result ${gh.configured ? 'ok' : 'warn'}">
         ${gh.configured
           ? `已连接仓库：<strong>${esc(gh.owner)}/${esc(gh.repo)}</strong>（分支 ${esc(gh.branch)}）${gh.hasDeployHook ? ' · 已配置 Deploy Hook' : ' · 未配置 Deploy Hook'}`
-          : `尚未配置 GitHub 同步密钥，缺少环境变量：<strong>${esc((gh.missing || ['GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO']).join('、'))}</strong>。配置后可一键提交 Markdown 并触发 Pages 部署。`}
+          : `尚未配置 GitHub 同步密钥，缺少环境变量：<strong>${esc((gh.missing || ['GITHUB_TOKEN', 'GITHUB_OWNER', 'GITHUB_REPO']).join('、'))}</strong>。配置后可一键提交 Markdown 并触发 Worker 部署。`}
       </div>
       <div class="wb-field">
         <label for="wb-gh-slug">选择文章</label>
@@ -307,7 +348,7 @@
         <label for="wb-gh-msg">提交说明</label>
         <input id="wb-gh-msg" class="wb-input" placeholder="chore(content): update article">
       </div>
-      ${gh.hasDeployHook ? `<label class="wb-toggle"><input type="checkbox" id="wb-gh-deploy" checked> 提交后同时触发 Cloudflare Pages 部署 Hook</label>` : ''}
+      ${gh.hasDeployHook ? `<label class="wb-toggle"><input type="checkbox" id="wb-gh-deploy" checked> 提交后同时触发 Cloudflare Worker 部署 Hook</label>` : ''}
       <div id="wb-gh-feedback"></div>
       <div class="wb-modal-actions">
         <button type="button" class="wb-btn" data-modal-close>关闭</button>
@@ -464,14 +505,24 @@
       case 'albums': return state.albums.length;
       case 'heroBg': return state.heroBg.length;
       case 'friends': return state.friends.length;
+      case 'canvasNotes': return Array.isArray(state.pinNotes) ? state.pinNotes.length : 0;
+      case 'canvasSpark': return Array.isArray(state.sparkHistory) ? state.sparkHistory.length : 0;
       case 'skills': return state.skills.length;
       default: return '';
     }
   }
 
+  function findModuleLabel(modId) {
+    const top = MODULES.find(m => m.id === modId);
+    if (top) return top.label;
+    const sub = CANVAS_CHILDREN.find(c => c.id === modId);
+    return sub ? `阅读画布 · ${sub.label}` : '';
+  }
+
   function switchModule(modId) {
-    if (!MODULES.some(m => m.id === modId)) return;
+    if (!ALL_MODULE_IDS.has(modId)) return;
     state.activeModule = modId;
+    if (CANVAS_SUB_IDS.has(modId)) state.canvasNavOpen = true;
     state.search = '';
     root.classList.remove('nav-open');
     try { history.replaceState(null, '', `#${modId}`); } catch {}
@@ -488,6 +539,27 @@
         ? `<div class="wb-nav-group-label">${esc(mod.group)}</div>`
         : '';
       lastGroup = mod.group;
+
+      if (Array.isArray(mod.children) && mod.children.length) {
+        const hasActive = mod.children.some(c => c.id === state.activeModule);
+        const isOpen = state.canvasNavOpen || hasActive;
+        const childrenHtml = mod.children.map(child => {
+          const childCount = moduleCount(child.id);
+          return `<button type="button" class="wb-nav-subitem ${state.activeModule === child.id ? 'active' : ''}" data-module="${child.id}">
+            <span class="wb-nav-subicon" aria-hidden="true">${child.icon}</span>
+            <span>${esc(child.label)}</span>
+            ${childCount !== '' ? `<span class="wb-nav-count">${childCount}</span>` : ''}
+          </button>`;
+        }).join('');
+        return `${groupHeading}
+          <button type="button" class="wb-nav-parent ${isOpen ? 'open' : ''} ${hasActive ? 'has-active' : ''}" data-toggle-canvas-nav aria-expanded="${isOpen ? 'true' : 'false'}">
+            <span class="wb-nav-icon" aria-hidden="true">${mod.icon}</span>
+            <span>${esc(mod.label)}</span>
+            <span class="wb-nav-caret" aria-hidden="true">▸</span>
+          </button>
+          <div class="wb-nav-children" ${isOpen ? '' : 'hidden'}>${childrenHtml}</div>`;
+      }
+
       const count = moduleCount(mod.id);
       return `${groupHeading}
         <button type="button" class="wb-nav-item ${state.activeModule === mod.id ? 'active' : ''}" data-module="${mod.id}">
@@ -498,16 +570,20 @@
     }).join('');
     nav.innerHTML = `${html}
       <div class="wb-nav-footer">
-        <a class="wb-nav-item" href="/editor/"><span class="wb-nav-icon">✎</span><span>独立编辑器</span></a>
         <a class="wb-nav-item" href="/admin/canvas/" target="_blank" rel="noopener noreferrer"><span class="wb-nav-icon">⊞</span><span>独立画布视图</span></a>
         <a class="wb-nav-item" href="/"><span class="wb-nav-icon">↗</span><span>打开前台分析</span></a>
       </div>`;
+    nav.querySelector('[data-toggle-canvas-nav]')?.addEventListener('click', () => {
+      state.canvasNavOpen = !state.canvasNavOpen;
+      try { localStorage.setItem(STORAGE_CANVAS_OPEN, state.canvasNavOpen ? '1' : '0'); } catch {}
+      renderNav();
+    });
     nav.querySelectorAll('[data-module]').forEach(btn => {
       btn.addEventListener('click', () => switchModule(btn.dataset.module));
     });
-    const current = MODULES.find(m => m.id === state.activeModule);
     const titleEl = document.getElementById('wb-current-module');
-    if (titleEl && current) titleEl.textContent = current.label;
+    const label = findModuleLabel(state.activeModule);
+    if (titleEl && label) titleEl.textContent = label;
   }
 
   async function loadAllData() {
@@ -656,15 +732,19 @@
       enabled: Boolean(found.enabled),
       sortOrder: Number(found.sortOrder || 0),
       tag: meta.tag || '',
-      color: meta.color || '#38aebe',
+      color: meta.color || '#1E3A5F',
     };
   }
 
   function renderAll() {
+    const isCanvas = state.activeModule === 'canvas';
+    const isSingle = SINGLE_PANE_MODULES.has(state.activeModule);
+    root.classList.toggle('is-canvas-mode', isCanvas);
+    root.classList.toggle('is-single-pane', isSingle);
     const bodyEl = document.getElementById('wb-body');
     if (bodyEl) {
-      bodyEl.classList.toggle('wb-canvas-mode', state.activeModule === 'canvas');
-      bodyEl.classList.toggle('wb-single-mode', SINGLE_PANE_MODULES.has(state.activeModule));
+      bodyEl.classList.toggle('wb-canvas-mode', isCanvas);
+      bodyEl.classList.toggle('wb-single-mode', isSingle);
     }
     renderNav();
     renderListPane();
@@ -756,6 +836,10 @@
               <button type="button" class="wb-btn sm primary" id="wb-new-post">+ 新建</button>
             </div>
           </div>
+          <a class="wb-list-subaction" href="/editor/" title="本机可免登录写草稿，仅发布到 GitHub 时需要管理员验证">
+            <span>✎ 全屏独立编辑器（归档入口）</span>
+            <small>发布需验证 ↗</small>
+          </a>
           <input class="wb-search" id="wb-search-input" type="search" value="${esc(state.search)}" placeholder="搜索标题、slug 或标签…">
           <div class="wb-filter-tabs">
             ${[['all', '全部'], ['published', '已发布'], ['draft', '草稿'], ['trash', '回收站']].map(([k, l]) =>
@@ -896,7 +980,7 @@
             return `
               <button type="button" class="wb-list-card ${state.selectedFriendId === f.id ? 'active' : ''}" data-select-friend="${f.id}">
                 <div class="wb-list-card-title">
-                  <span class="wb-color-dot" style="background:${esc(meta.color || '#38aebe')}"></span>
+                  <span class="wb-color-dot" style="background:${esc(meta.color || '#1E3A5F')}"></span>
                   <span class="truncate">${esc(f.name)}</span>
                 </div>
                 <div class="wb-list-card-meta">
@@ -908,7 +992,7 @@
         </div>`;
       pane.querySelector('#wb-new-friend')?.addEventListener('click', () => {
         state.selectedFriendId = '__new__';
-        state.friendDraft = { isNew: true, id: null, name: '', url: 'https://', avatar: '', description: '', enabled: true, sortOrder: state.friends.length, tag: '', color: '#38aebe' };
+        state.friendDraft = { isNew: true, id: null, name: '', url: 'https://', avatar: '', description: '', enabled: true, sortOrder: state.friends.length, tag: '', color: '#1E3A5F' };
         setMobileView('editor');
         renderAll();
       });
@@ -1012,6 +1096,9 @@
     if (m === 'dashboard') return renderDashboard(pane);
     if (m === 'analyses') return renderAnalysisDetail(pane);
     if (m === 'canvas') return renderCanvasModule(pane);
+    if (m === 'canvasMap') return renderCanvasMap(pane);
+    if (m === 'canvasNotes') return renderCanvasNotes(pane);
+    if (m === 'canvasSpark') return renderCanvasSpark(pane);
     if (m === 'terms') return renderTermsManager(pane);
     if (m === 'announcement') return renderAnnouncementManager(pane);
     if (m === 'skills') return renderSkillsManager(pane);
@@ -1208,7 +1295,7 @@
                     </tbody>
                   </table>
                 </div>
-              ` : '<div class="wb-empty" style="padding:18px 8px;">暂无核查记录，可前往 <a href="/#analyze" style="text-decoration:underline;">前台分析台</a> 提交测试。</div>'}
+              ` : '<div class="wb-empty" style="padding:18px 8px;">暂无核查记录，可前往 <a href="/analyze/" style="text-decoration:underline;">前台分析台</a> 提交测试。</div>'}
             </div>
 
             <div class="wb-card" style="margin:0;">
@@ -1269,7 +1356,7 @@
     const detail = state.selectedAnalysisDetail;
     const summaryRow = state.analyses.find(a => a.id === state.selectedAnalysisId);
     if (!summaryRow) {
-      pane.innerHTML = `<div class="wb-empty" style="margin-top:60px;">选择一条核查记录查看详情，或前往 <a href="/#analyze" style="text-decoration:underline;">前台分析台</a> 提交内容。</div>`;
+      pane.innerHTML = `<div class="wb-empty" style="margin-top:60px;">选择一条核查记录查看详情，或前往 <a href="/analyze/" style="text-decoration:underline;">前台分析台</a> 提交内容。</div>`;
       return;
     }
     if (!detail) {
@@ -1396,6 +1483,555 @@
         catch { frame.src = `/admin/canvas/?t=${Date.now()}`; }
       }
       toast('已刷新阅读画布');
+    });
+  }
+
+  function buildConstellationGraph() {
+    const nodes = [];
+    const edges = [];
+    const tagMap = new Map();
+    const publishedPosts = state.posts.filter(p => !p.deletedAt);
+
+    for (const p of publishedPosts) {
+      const pid = `post:${p.slug}`;
+      nodes.push({
+        id: pid,
+        type: 'post',
+        label: p.title || p.slug,
+        sub: p.draft ? '草稿' : '已发布',
+        summary: p.summary || '',
+        slug: p.slug,
+        date: String(p.updatedAt || p.publishedAt || '').slice(0, 10),
+        tags: Array.isArray(p.tags) ? p.tags : [],
+      });
+      for (const tag of (Array.isArray(p.tags) ? p.tags : [])) {
+        const key = String(tag).trim();
+        if (!key) continue;
+        const tid = `tag:${key}`;
+        if (!tagMap.has(tid)) {
+          tagMap.set(tid, { id: tid, type: 'tag', label: `#${key}`, rawTag: key, count: 0, summary: `关联文章与主题聚类` });
+        }
+        tagMap.get(tid).count += 1;
+        edges.push({ from: tid, to: pid });
+      }
+    }
+    for (const t of state.tags) {
+      const key = String(t.name || t.slug).trim();
+      const tid = `tag:${key}`;
+      if (key && !tagMap.has(tid)) {
+        tagMap.set(tid, { id: tid, type: 'tag', label: `#${key}`, rawTag: key, count: 0, summary: t.description || '站内标签索引' });
+      }
+    }
+    nodes.push(...tagMap.values());
+
+    for (const a of state.analyses.slice(0, 18)) {
+      const aid = `analysis:${a.id}`;
+      nodes.push({
+        id: aid,
+        type: 'analysis',
+        analysisId: a.id,
+        label: a.title || `核查 #${a.id}`,
+        sub: `真 ${a.authScore} · 时 ${a.timeScore} · 准 ${a.accScore}`,
+        summary: a.overallVerdict || a.summary || '',
+        date: String(a.createdAt || '').slice(0, 10),
+      });
+      const firstTag = [...tagMap.values()][0];
+      if (firstTag) edges.push({ from: firstTag.id, to: aid });
+    }
+
+    const filteredNodes = nodes.filter(n => state.mapFilter === 'all' || n.type === state.mapFilter);
+    const idSet = new Set(filteredNodes.map(n => n.id));
+    const filteredEdges = edges.filter(e => idSet.has(e.from) && idSet.has(e.to));
+
+    const W = 920;
+    const H = 460;
+    const cx = W / 2;
+    const cy = H / 2;
+
+    if (state.mapLayout === 'grid') {
+      const cols = Math.max(3, Math.ceil(Math.sqrt(Math.max(1, filteredNodes.length))));
+      const gapX = (W - 140) / Math.max(1, cols - 1);
+      const rows = Math.max(1, Math.ceil(filteredNodes.length / cols));
+      const gapY = rows === 1 ? 0 : (H - 120) / (rows - 1);
+      filteredNodes.forEach((n, idx) => {
+        const c = idx % cols;
+        const r = Math.floor(idx / cols);
+        n.x = 70 + c * gapX;
+        n.y = rows === 1 ? cy : 60 + r * gapY;
+      });
+    } else if (state.mapLayout === 'cluster') {
+      const groups = {
+        tag: filteredNodes.filter(n => n.type === 'tag'),
+        post: filteredNodes.filter(n => n.type === 'post'),
+        analysis: filteredNodes.filter(n => n.type === 'analysis'),
+      };
+      const centers = {
+        tag: [cx, cy - 115],
+        post: [cx - 210, cy + 75],
+        analysis: [cx + 210, cy + 75],
+      };
+      Object.entries(groups).forEach(([type, list]) => {
+        const [gx, gy] = centers[type];
+        list.forEach((n, i) => {
+          const angle = (Math.PI * 2 * i) / Math.max(1, list.length) - Math.PI / 2;
+          const rx = list.length <= 1 ? 0 : Math.min(185, 65 + list.length * 16);
+          const ry = list.length <= 1 ? 0 : Math.min(95, 42 + list.length * 9);
+          n.x = clamp(gx + Math.cos(angle) * rx, 56, W - 56);
+          n.y = clamp(gy + Math.sin(angle) * ry, 46, H - 46);
+        });
+      });
+    } else {
+      const tags = filteredNodes.filter(n => n.type === 'tag');
+      const others = filteredNodes.filter(n => n.type !== 'tag');
+      tags.forEach((n, i) => {
+        const angle = (Math.PI * 2 * i) / Math.max(1, tags.length) - Math.PI / 2;
+        const r = tags.length <= 1 ? 0 : 96;
+        n.x = cx + Math.cos(angle) * r;
+        n.y = cy + Math.sin(angle) * r;
+      });
+      others.forEach((n, i) => {
+        const angle = (Math.PI * 2 * i) / Math.max(1, others.length) - Math.PI / 4;
+        const rx = others.length <= 1 ? 0 : 320;
+        const ry = others.length <= 1 ? 0 : 172;
+        n.x = cx + Math.cos(angle) * rx;
+        n.y = cy + Math.sin(angle) * ry;
+      });
+    }
+    return { nodes: filteredNodes, edges: filteredEdges, width: W, height: H };
+  }
+
+  function renderCanvasMap(pane) {
+    const graph = buildConstellationGraph();
+    const nodeById = new Map(graph.nodes.map(n => [n.id, n]));
+    if (state.mapSelectedNodeId && !nodeById.has(state.mapSelectedNodeId)) state.mapSelectedNodeId = null;
+    const selected = state.mapSelectedNodeId ? nodeById.get(state.mapSelectedNodeId) : graph.nodes[0] || null;
+    const neighbors = new Set();
+    if (selected) {
+      neighbors.add(selected.id);
+      for (const e of graph.edges) {
+        if (e.from === selected.id) neighbors.add(e.to);
+        if (e.to === selected.id) neighbors.add(e.from);
+      }
+    }
+    const colorOf = type => type === 'tag' ? 'var(--wb-warn)' : type === 'analysis' ? 'var(--wb-success)' : 'var(--wb-accent)';
+    const labelOf = type => type === 'tag' ? '标签' : type === 'analysis' ? '核查' : '文章';
+    const short = (str, max = 12) => {
+      const s = String(str || '');
+      return s.length > max ? `${s.slice(0, max)}…` : s;
+    };
+
+    pane.innerHTML = `
+      <div class="wb-editor-scroll">
+        <div class="wb-page-wrap">
+          <div class="wb-page-header">
+            <div>
+              <h1>知识星图 · 节点关系探索</h1>
+              <p>实时汇聚站内文章、标签与核查记录，点击节点即可高亮关联路径并直接跳转编辑。</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="wb-btn" data-jump="canvas">⊞ 切回画布全景</button>
+              <button type="button" class="wb-btn primary" data-jump="canvasNotes">◧ 打开灵感便签墙</button>
+            </div>
+          </div>
+
+          <div class="wb-map-layout">
+            <div class="wb-map-stage">
+              <div class="wb-map-toolbar">
+                <div class="wb-segmented">
+                  ${[['all', '全部'], ['post', '文章'], ['tag', '标签'], ['analysis', '核查']].map(([k, l]) =>
+                    `<button type="button" data-map-filter="${k}" class="${state.mapFilter === k ? 'active' : ''}">${l}</button>`
+                  ).join('')}
+                </div>
+                <div class="wb-segmented">
+                  ${[['radial', '放射星图'], ['cluster', '主题聚类'], ['grid', '网格矩阵']].map(([k, l]) =>
+                    `<button type="button" data-map-layout="${k}" class="${state.mapLayout === k ? 'active' : ''}">${l}</button>`
+                  ).join('')}
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--wb-muted);">
+                  <span>缩放 ${Math.round(state.mapZoom * 100)}%</span>
+                  <input type="range" id="wb-map-zoom" min="75" max="150" value="${Math.round(state.mapZoom * 100)}" style="width:78px;">
+                </div>
+              </div>
+              <div class="wb-map-viewport">
+                ${graph.nodes.length ? `
+                  <svg class="wb-map-svg" id="wb-map-svg" viewBox="0 0 ${graph.width} ${graph.height}" style="transform:scale(${state.mapZoom});" role="img" aria-label="站内知识星图">
+                    ${graph.edges.map(e => {
+                      const a = nodeById.get(e.from);
+                      const b = nodeById.get(e.to);
+                      if (!a || !b) return '';
+                      const isHot = selected && (e.from === selected.id || e.to === selected.id);
+                      const isDim = selected && !isHot;
+                      return `<line class="wb-map-edge ${isHot ? 'hot' : isDim ? 'dim' : ''}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" />`;
+                    }).join('')}
+                    ${graph.nodes.map(n => {
+                      const isActive = selected && n.id === selected.id;
+                      const isDim = selected && !neighbors.has(n.id);
+                      const r = n.type === 'tag' ? 16 : n.type === 'analysis' ? 13 : 14;
+                      const c = colorOf(n.type);
+                      return `<g class="wb-map-node ${isActive ? 'active' : ''} ${isDim ? 'dim' : ''}" data-map-node="${esc(n.id)}" transform="translate(${n.x.toFixed(1)}, ${n.y.toFixed(1)})">
+                        <circle r="${isActive ? r + 3 : r}" fill="${c}" fill-opacity="0.16" stroke="${c}" stroke-width="${isActive ? 2.6 : 1.6}" />
+                        <circle r="4.5" fill="${c}" />
+                        <text y="${r + 15}" text-anchor="middle">${esc(short(n.label, 14))}</text>
+                      </g>`;
+                    }).join('')}
+                  </svg>
+                ` : '<div class="wb-empty">当前筛选条件下暂无节点</div>'}
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid var(--wb-border);background:var(--wb-surface-2);">
+                <div class="wb-map-legend">
+                  <span><i style="background:var(--wb-accent);"></i>文章</span>
+                  <span><i style="background:var(--wb-warn);"></i>标签</span>
+                  <span><i style="background:var(--wb-success);"></i>核查记录</span>
+                </div>
+                <span style="font-size:11px;color:var(--wb-muted);">${graph.nodes.length} 个节点 · ${graph.edges.length} 条连线</span>
+              </div>
+            </div>
+
+            <aside class="wb-map-inspector">
+              ${selected ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="wb-badge">${labelOf(selected.type)}</span>
+                  <span style="font-size:11px;color:var(--wb-muted);">${esc(selected.date || (selected.count != null ? `${selected.count} 篇关联` : ''))}</span>
+                </div>
+                <h3>${esc(selected.label)}</h3>
+                <p style="margin:0;font-size:12.5px;line-height:1.65;color:var(--wb-ink-2);">${esc(selected.summary || '点击下方按钮直接进入管理编辑或新建关联内容。')}</p>
+                <div style="border-top:1px solid var(--wb-border);padding-top:10px;display:grid;gap:6px;font-size:12px;">
+                  <div style="color:var(--wb-muted);">直接相连节点：<strong>${Math.max(0, neighbors.size - 1)}</strong></div>
+                  ${selected.sub ? `<div style="color:var(--wb-muted);">状态：${esc(selected.sub)}</div>` : ''}
+                  ${(selected.tags || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${selected.tags.map(t => `<span class="wb-badge">#${esc(t)}</span>`).join('')}</div>` : ''}
+                </div>
+                <div style="margin-top:auto;display:grid;gap:8px;">
+                  ${selected.type === 'post' ? `<button type="button" class="wb-btn primary" id="wb-map-open-post">编辑此文章</button>` : ''}
+                  ${selected.type === 'analysis' ? `<button type="button" class="wb-btn primary" id="wb-map-open-analysis">查看核查详情</button>` : ''}
+                  ${selected.type === 'tag' ? `<button type="button" class="wb-btn primary" id="wb-map-new-with-tag">以此标签新建文章</button>` : ''}
+                  <button type="button" class="wb-btn" id="wb-map-to-pin">加入灵感便签墙</button>
+                </div>
+              ` : '<div class="wb-empty">点击任意节点查看关联信息</div>'}
+            </aside>
+          </div>
+        </div>
+      </div>`;
+
+    pane.querySelectorAll('[data-jump]').forEach(btn => btn.addEventListener('click', () => switchModule(btn.dataset.jump)));
+    pane.querySelectorAll('[data-map-filter]').forEach(btn => {
+      btn.addEventListener('click', () => { state.mapFilter = btn.dataset.mapFilter; renderCanvasMap(pane); });
+    });
+    pane.querySelectorAll('[data-map-layout]').forEach(btn => {
+      btn.addEventListener('click', () => { state.mapLayout = btn.dataset.mapLayout; renderCanvasMap(pane); });
+    });
+    pane.querySelector('#wb-map-zoom')?.addEventListener('input', e => {
+      state.mapZoom = Number(e.target.value || 100) / 100;
+      const svg = pane.querySelector('#wb-map-svg');
+      if (svg) svg.style.transform = `scale(${state.mapZoom})`;
+      e.target.previousElementSibling.textContent = `缩放 ${e.target.value}%`;
+    });
+    pane.querySelectorAll('[data-map-node]').forEach(el => {
+      el.addEventListener('click', () => {
+        state.mapSelectedNodeId = el.dataset.mapNode;
+        renderCanvasMap(pane);
+      });
+    });
+    pane.querySelector('#wb-map-open-post')?.addEventListener('click', () => {
+      if (selected?.slug) { selectPost(selected.slug); switchModule('posts'); }
+    });
+    pane.querySelector('#wb-map-open-analysis')?.addEventListener('click', () => {
+      if (selected?.analysisId) { selectAnalysis(selected.analysisId, false); switchModule('analyses'); }
+    });
+    pane.querySelector('#wb-map-new-with-tag')?.addEventListener('click', () => {
+      switchModule('posts');
+      createNewPostDraft({ meta: { title: `${selected.rawTag} 专题笔记`, tags: [selected.rawTag] }, body: `## 背景与线索\n\n- \n` });
+    });
+    pane.querySelector('#wb-map-to-pin')?.addEventListener('click', () => {
+      if (!selected) return;
+      state.pinNotes.push({
+        id: uid('pin'),
+        text: `【${labelOf(selected.type)}】${selected.label}\n${selected.summary || ''}`.trim(),
+        tone: selected.type === 'tag' ? 'ochre' : selected.type === 'analysis' ? 'jade' : 'sky',
+        x: 36 + ((state.pinNotes.length * 42) % 480),
+        y: 36 + ((state.pinNotes.length * 28) % 240),
+        rot: ((state.pinNotes.length % 5) - 2) * 0.9,
+        pinned: false,
+      });
+      saveJsonStorage(STORAGE_PINBOARD, state.pinNotes);
+      renderNav();
+      toast('已添加到灵感便签墙');
+    });
+  }
+
+  function renderCanvasNotes(pane) {
+    if (!Array.isArray(state.pinNotes)) state.pinNotes = defaultPinNotes();
+    const tones = [
+      ['paper', '#FFFDF7', '宣纸白'],
+      ['sky', '#EEF4FA', '墨青蓝'],
+      ['ochre', '#FBF1DE', '暖赭黄'],
+      ['jade', '#ECF5F0', '苔原绿'],
+    ];
+
+    pane.innerHTML = `
+      <div class="wb-editor-scroll">
+        <div class="wb-page-wrap">
+          <div class="wb-page-header">
+            <div>
+              <h1>灵感便签墙</h1>
+              <p>自由拖拽整理选题、线索与草稿碎片，支持一键转为文章草稿。便签保存在当前浏览器本机。</p>
+            </div>
+            <div class="wb-pinboard-bar">
+              <div class="wb-color-dots" role="radiogroup" aria-label="新便签纸张色">
+                ${tones.map(([k, bg, label]) => `<button type="button" class="wb-color-dot ${state.pinTone === k ? 'active' : ''}" data-pin-tone="${k}" title="${label}" style="background:${bg};"></button>`).join('')}
+              </div>
+              <button type="button" class="wb-btn primary" id="wb-pin-add">+ 贴一张便签</button>
+              <button type="button" class="wb-btn" id="wb-pin-tidy">整理对齐</button>
+            </div>
+          </div>
+
+          <div class="wb-pinboard-stage" id="wb-pinboard-stage">
+            ${state.pinNotes.map((n, idx) => `
+              <div class="wb-pin-note tone-${esc(n.tone || 'paper')} ${n.pinned ? 'pinned' : ''}" data-pin-id="${esc(n.id)}" style="left:${Math.max(8, Number(n.x || 20))}px;top:${Math.max(8, Number(n.y || 20))}px;transform:rotate(${Number(n.rot || 0)}deg);z-index:${10 + idx};">
+                <textarea placeholder="写下一条线索、选题或备忘…">${esc(n.text || '')}</textarea>
+                <div class="wb-pin-note-foot">
+                  <div>
+                    <button type="button" data-pin-toggle="${esc(n.id)}" title="${n.pinned ? '取消置顶' : '换蓝色图钉置顶'}">${n.pinned ? '● 已钉' : '○ 置顶'}</button>
+                    <button type="button" data-pin-to-post="${esc(n.id)}" title="转为文章草稿">转文章</button>
+                  </div>
+                  <button type="button" class="del" data-pin-del="${esc(n.id)}" title="删除便签">✕</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`;
+
+    const stage = pane.querySelector('#wb-pinboard-stage');
+    pane.querySelectorAll('[data-pin-tone]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.pinTone = btn.dataset.pinTone;
+        pane.querySelectorAll('[data-pin-tone]').forEach(b => b.classList.toggle('active', b.dataset.pinTone === state.pinTone));
+      });
+    });
+    pane.querySelector('#wb-pin-add')?.addEventListener('click', () => {
+      const n = state.pinNotes.length;
+      state.pinNotes.push({
+        id: uid('pin'),
+        text: '',
+        tone: state.pinTone,
+        x: 28 + ((n * 44) % Math.max(180, (stage?.clientWidth || 720) - 260)),
+        y: 28 + ((n * 30) % 260),
+        rot: ((n % 5) - 2) * 1.1,
+        pinned: false,
+      });
+      saveJsonStorage(STORAGE_PINBOARD, state.pinNotes);
+      renderNav();
+      renderCanvasNotes(pane);
+    });
+    pane.querySelector('#wb-pin-tidy')?.addEventListener('click', () => {
+      const stageW = stage?.clientWidth || 820;
+      const cols = Math.max(1, Math.floor((stageW - 24) / 248));
+      state.pinNotes.forEach((note, i) => {
+        note.x = 22 + (i % cols) * 246;
+        note.y = 22 + Math.floor(i / cols) * 178;
+        note.rot = 0;
+      });
+      saveJsonStorage(STORAGE_PINBOARD, state.pinNotes);
+      renderCanvasNotes(pane);
+      toast('已整齐排列所有便签');
+    });
+
+    pane.querySelectorAll('.wb-pin-note').forEach(el => {
+      const id = el.dataset.pinId;
+      const note = state.pinNotes.find(x => x.id === id);
+      if (!note) return;
+      const ta = el.querySelector('textarea');
+      ta?.addEventListener('input', () => {
+        note.text = ta.value;
+        saveJsonStorage(STORAGE_PINBOARD, state.pinNotes);
+      });
+      el.addEventListener('pointerdown', e => {
+        if (e.target.closest('textarea, button')) return;
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origX = note.x || 20;
+        const origY = note.y || 20;
+        el.classList.add('dragging');
+        const onMove = ev => {
+          const maxX = Math.max(16, (stage?.clientWidth || 800) - 234);
+          const maxY = Math.max(16, (stage?.clientHeight || 520) - 166);
+          note.x = clamp(origX + (ev.clientX - startX), 8, maxX);
+          note.y = clamp(origY + (ev.clientY - startY), 8, maxY);
+          el.style.left = `${note.x}px`;
+          el.style.top = `${note.y}px`;
+        };
+        const onUp = () => {
+          el.classList.remove('dragging');
+          saveJsonStorage(STORAGE_PINBOARD, state.pinNotes);
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    });
+
+    pane.querySelectorAll('[data-pin-toggle]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const note = state.pinNotes.find(x => x.id === btn.dataset.pinToggle);
+        if (note) { note.pinned = !note.pinned; saveJsonStorage(STORAGE_PINBOARD, state.pinNotes); renderCanvasNotes(pane); }
+      });
+    });
+    pane.querySelectorAll('[data-pin-del]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.pinNotes = state.pinNotes.filter(x => x.id !== btn.dataset.pinDel);
+        saveJsonStorage(STORAGE_PINBOARD, state.pinNotes);
+        renderNav();
+        renderCanvasNotes(pane);
+      });
+    });
+    pane.querySelectorAll('[data-pin-to-post]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const note = state.pinNotes.find(x => x.id === btn.dataset.pinToPost);
+        if (!note) return;
+        const lines = String(note.text || '').trim().split('\n');
+        const title = (lines[0] || '便签整理草稿').slice(0, 32);
+        switchModule('posts');
+        createNewPostDraft({ meta: { title, summary: lines[0] || '', tags: ['灵感整理'] }, body: `${note.text || ''}\n\n## 补充核查\n\n- \n` });
+      });
+    });
+  }
+
+  function generateSparkCard(mode) {
+    const tagPool = state.tags.map(t => t.name).filter(Boolean);
+    const catPool = state.categories.map(c => c.name).filter(Boolean);
+    const postPool = state.posts.filter(p => !p.deletedAt).map(p => p.title).filter(Boolean);
+    const pick = (arr, fallback) => arr.length ? arr[Math.floor(Math.random() * arr.length)] : fallback;
+    const topic = pick([...tagPool, ...catPool], pick(['公共议题', '数字消费', '城市生活', 'AI 与内容生态', '平台算法'], '公共议题'));
+    const refPost = pick(postPool, '站内近期归档');
+
+    const templates = {
+      angle: [
+        { kicker: '写作灵感 · 反常识切口', title: `关于「${topic}」，最容易被忽略的常识是什么？`, body: `尝试从读者天天见到、却很少追问的细节入手，与《${refPost}》形成呼应。`, outline: ['一个被广泛转述但缺少出处的说法', '把镜头拉远到事件发生前 30 天', '留下一个可供读者继续核验的公开来源'] },
+        { kicker: '写作灵感 · 时间纵深', title: `如果半年后再回头看「${topic}」，什么信息仍然成立？`, body: `剔除情绪化的即时标题，只保留可复查的事实与时间节点。`, outline: ['当时的主流情绪与爆款标题', '事后补充的权威通报或数据', '可以沉淀进阅读画布的长期结论'] },
+      ],
+      verify: [
+        { kicker: '核查视角 · 三维体检', title: `拆解一条与「${topic}」相关的热传截图或短视频`, body: `对照「真实性、时效性、准确性」逐项列出可验证与待证伪的关键点。`, outline: ['是否抽离了前后语境（断章/取义）', '拍摄时间与当前传播时间是否一致', '信源级别与利益相关方是谁'] },
+        { kicker: '核查视角 · 情绪降噪', title: `把煽动性标题改写成中性陈述：以「${topic}」为例`, body: `识别煽动对立的修辞，用克制而准确的事实描述还原真相。`, outline: ['标出制造焦虑或站队的词汇', '补充缺失的第三方视角', '给读者一个清晰的核验清单'] },
+      ],
+      timeline: [
+        { kicker: '三+一推演 · 叙事沙盘', title: `为「${topic}」建立三+一时间轴专题卡片`, body: `分别梳理官方政策、商业逐利、民生公正三条主线，并将未经证实的小道推断单独隔离。`, outline: ['官方政策：公告、法规或监管节点', '商业逐利：平台流量、补贴或商业动机', '民生公正：普通人的真实影响与反馈', '小道推断（未证实）：明确标注存疑来源'] },
+      ],
+    };
+    const pool = templates[mode] || templates.angle;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    return { id: uid('spark'), mode, createdAt: new Date().toLocaleTimeString(), ...chosen };
+  }
+
+  function renderCanvasSpark(pane) {
+    if (!state.sparkCurrent) {
+      state.sparkCurrent = generateSparkCard(state.sparkMode);
+    }
+    const card = state.sparkCurrent;
+
+    pane.innerHTML = `
+      <div class="wb-editor-scroll">
+        <div class="wb-page-wrap">
+          <div class="wb-page-header">
+            <div>
+              <h1>选题抽卡 · 内容策划台</h1>
+              <p>结合站内真实标签、分类与归档文章，随机抽取写作角度、核查任务或「三+一」时间轴推演卡。</p>
+            </div>
+            <div class="wb-segmented">
+              ${[['angle', '写作灵感'], ['verify', '核查视角'], ['timeline', '三+一推演']].map(([k, l]) =>
+                `<button type="button" data-spark-mode="${k}" class="${state.sparkMode === k ? 'active' : ''}">${l}</button>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="wb-spark-grid">
+            <div class="wb-spark-card" id="wb-spark-card">
+              <div class="wb-spark-kicker">
+                <span>${esc(card.kicker)}</span>
+                <span>${esc(card.createdAt || '')}</span>
+              </div>
+              <h2 class="wb-spark-title">${esc(card.title)}</h2>
+              <p class="wb-spark-body">${esc(card.body)}</p>
+              <div class="wb-spark-outline">
+                <strong>建议结构</strong>
+                ${(card.outline || []).map((line, i) => `<div>${i + 1}. ${esc(line)}</div>`).join('')}
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px;">
+                <button type="button" class="wb-btn primary" id="wb-spark-draw">↻ 再抽一张</button>
+                <button type="button" class="wb-btn" id="wb-spark-save">☆ 收藏记录</button>
+                <button type="button" class="wb-btn" id="wb-spark-to-post">以此新建文章</button>
+                <a class="wb-btn" href="/">前往前台核查 ↗</a>
+              </div>
+            </div>
+
+            <div class="wb-card" style="margin:0;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                <h3 style="margin:0;">已收藏选题（${state.sparkHistory.length}）</h3>
+                ${state.sparkHistory.length ? '<button type="button" class="wb-btn sm" id="wb-spark-clear">清空</button>' : ''}
+              </div>
+              <div class="wb-spark-history">
+                ${state.sparkHistory.length ? state.sparkHistory.map(h => `
+                  <div class="wb-spark-hist-item">
+                    <div style="font-size:10.5px;color:var(--wb-muted);">${esc(h.kicker)} · ${esc(h.createdAt || '')}</div>
+                    <strong style="font-size:13px;">${esc(h.title)}</strong>
+                    <div style="display:flex;gap:6px;margin-top:4px;">
+                      <button type="button" class="wb-btn sm" data-spark-load="${esc(h.id)}">查看</button>
+                      <button type="button" class="wb-btn sm danger" data-spark-del="${esc(h.id)}">删除</button>
+                    </div>
+                  </div>
+                `).join('') : '<div class="wb-empty" style="padding:26px 12px;">点击「收藏记录」保存你喜欢的选题卡</div>'}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    pane.querySelectorAll('[data-spark-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.sparkMode = btn.dataset.sparkMode;
+        state.sparkCurrent = generateSparkCard(state.sparkMode);
+        renderCanvasSpark(pane);
+      });
+    });
+    pane.querySelector('#wb-spark-draw')?.addEventListener('click', () => {
+      state.sparkCurrent = generateSparkCard(state.sparkMode);
+      renderCanvasSpark(pane);
+    });
+    pane.querySelector('#wb-spark-save')?.addEventListener('click', () => {
+      if (!state.sparkHistory.some(x => x.id === card.id)) {
+        state.sparkHistory.unshift(card);
+        state.sparkHistory = state.sparkHistory.slice(0, 20);
+        saveJsonStorage(STORAGE_SPARK_HISTORY, state.sparkHistory);
+        renderNav();
+        toast('已收藏到选题记录');
+        renderCanvasSpark(pane);
+      }
+    });
+    pane.querySelector('#wb-spark-clear')?.addEventListener('click', () => {
+      state.sparkHistory = [];
+      saveJsonStorage(STORAGE_SPARK_HISTORY, state.sparkHistory);
+      renderNav();
+      renderCanvasSpark(pane);
+    });
+    pane.querySelector('#wb-spark-to-post')?.addEventListener('click', () => {
+      const md = `${card.body}\n\n## 写作提纲\n\n${(card.outline || []).map((l, i) => `${i + 1}. ${l}`).join('\n')}\n\n## 信源与核验记录\n\n- \n`;
+      switchModule('posts');
+      createNewPostDraft({ meta: { title: card.title, summary: card.body, tags: [card.mode === 'timeline' ? '三+一' : '选题'] }, body: md });
+    });
+    pane.querySelectorAll('[data-spark-load]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const found = state.sparkHistory.find(x => x.id === btn.dataset.sparkLoad);
+        if (found) { state.sparkCurrent = found; renderCanvasSpark(pane); }
+      });
+    });
+    pane.querySelectorAll('[data-spark-del]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.sparkHistory = state.sparkHistory.filter(x => x.id !== btn.dataset.sparkDel);
+        saveJsonStorage(STORAGE_SPARK_HISTORY, state.sparkHistory);
+        renderNav();
+        renderCanvasSpark(pane);
+      });
     });
   }
 
@@ -1797,7 +2433,7 @@
           <textarea class="wb-md-textarea" id="wb-p-content" placeholder="在此输入 Markdown 正文…" ${isTrashed ? 'disabled' : ''}>${esc(d.content)}</textarea>
         </div>
         <div class="wb-md-col wb-md-preview-col">
-          <div class="wb-md-col-head"><span>实时预览</span><span>CanvasMarkdown</span></div>
+          <div class="wb-md-col-head"><span>实时预览</span><span>溯源排版</span></div>
           <div class="wb-md-preview-body markdown-body" id="wb-p-preview">${renderMarkdownPreview(d.content)}</div>
         </div>
       </div>`;
@@ -2137,7 +2773,7 @@
             <div class="wb-field"><label>站点名称</label><input class="wb-input" id="wb-fr-name" value="${esc(d.name)}"></div>
             <div class="wb-field"><label>站点地址（https://）</label><input class="wb-input" id="wb-fr-url" value="${esc(d.url)}"></div>
             <div class="wb-field"><label>标签</label><input class="wb-input" id="wb-fr-tag" value="${esc(d.tag)}" placeholder="设计 / 技术 / 博客"></div>
-            <div class="wb-field"><label>配色</label><input class="wb-input" type="color" id="wb-fr-color" value="${esc(d.color || '#38aebe')}" style="padding:3px;"></div>
+            <div class="wb-field"><label>配色</label><input class="wb-input" type="color" id="wb-fr-color" value="${esc(d.color || '#1E3A5F')}" style="padding:3px;"></div>
             <div class="wb-field full"><label>头像 URL</label><input class="wb-input" id="wb-fr-avatar" value="${esc(d.avatar)}" placeholder="https://..."></div>
             <div class="wb-field full"><label>简介</label><textarea class="wb-textarea" id="wb-fr-desc">${esc(d.description)}</textarea></div>
             <div class="wb-field full"><label class="wb-toggle"><input type="checkbox" id="wb-fr-enabled" ${d.enabled ? 'checked' : ''}> 在前台显示此友链</label></div>
@@ -2165,7 +2801,7 @@
         const saved = d.isNew
           ? await api('/api/v1/admin/friends', { method: 'POST', body: JSON.stringify(payload) })
           : await api(`/api/v1/admin/friends/${d.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
-        state.friendsMeta[String(saved.id)] = { tag: d.tag.trim(), color: d.color || '#38aebe' };
+        state.friendsMeta[String(saved.id)] = { tag: d.tag.trim(), color: d.color || '#1E3A5F' };
         await saveWorkspaceSection('friendsMeta', state.friendsMeta, '友链已保存');
         if (d.isNew) state.friends.push(saved);
         else {
@@ -2535,19 +3171,19 @@
                 <option value="dark" ${s.themeDefault === 'dark' ? 'selected' : ''}>深色模式</option>
               </select>
             </div>
-            <div class="wb-field full"><label>页脚版权文案</label><input class="wb-input" id="wb-site-foot" value="${esc(s.footerText)}" placeholder="画布 — 让想法彼此连接。"></div>
+            <div class="wb-field full"><label>页脚版权文案</label><input class="wb-input" id="wb-site-foot" value="${esc(s.footerText)}" placeholder="溯源 — 内容核查与阅读工作台。"></div>
           </div>
         </div>
         <div class="wb-card">
           <h3>实时预览</h3>
           <div class="wb-site-preview preview-${s.themeDefault === 'dark' ? 'dark' : 'light'} font-${esc(s.defaultFont || 'system')}" id="wb-site-preview">
             <div class="wb-site-preview-head">
-              ${iconSrc ? `<img class="wb-site-preview-icon" src="${esc(iconSrc)}" alt="图标">` : `<span class="wb-site-preview-icon">${esc((s.siteName || '画').slice(0, 1).toUpperCase())}</span>`}
-              <strong>${esc(s.siteName || '画布.')}</strong>
+              ${iconSrc ? `<img class="wb-site-preview-icon" src="${esc(iconSrc)}" alt="图标">` : `<span class="wb-site-preview-icon">${esc((s.siteName || '溯').slice(0, 1).toUpperCase())}</span>`}
+              <strong>${esc(s.siteName || '溯源.')}</strong>
             </div>
-            <h4 style="margin:14px 0 6px;font-size:20px;">${esc(s.subtitle || '让想法，彼此连接。')}</h4>
-            <p style="margin:0;font-size:13px;opacity:0.75;">从一篇文章开始，沿着好奇心继续探索。</p>
-            <div class="wb-site-preview-foot">${esc(s.footerText || '画布 — 让想法彼此连接。')}</div>
+            <h4 style="margin:14px 0 6px;font-size:20px;">${esc(s.subtitle || '让事实回归时间轴。')}</h4>
+            <p style="margin:0;font-size:13px;opacity:0.75;">不争流量情绪，只还原真实性、时效性与准确性。</p>
+            <div class="wb-site-preview-foot">${esc(s.footerText || '溯源 — 内容核查与阅读工作台。')}</div>
           </div>
         </div>
       </div>`;
@@ -2572,14 +3208,18 @@
   renderShell();
   setMobileView(SINGLE_PANE_MODULES.has(state.activeModule) || state.activeModule === 'canvas' ? 'editor' : 'list');
   const initialBody = document.getElementById('wb-body');
+  const initialIsCanvas = state.activeModule === 'canvas';
+  const initialIsSingle = SINGLE_PANE_MODULES.has(state.activeModule);
+  root.classList.toggle('is-canvas-mode', initialIsCanvas);
+  root.classList.toggle('is-single-pane', initialIsSingle);
   if (initialBody) {
-    initialBody.classList.toggle('wb-canvas-mode', state.activeModule === 'canvas');
-    initialBody.classList.toggle('wb-single-mode', SINGLE_PANE_MODULES.has(state.activeModule));
+    initialBody.classList.toggle('wb-canvas-mode', initialIsCanvas);
+    initialBody.classList.toggle('wb-single-mode', initialIsSingle);
   }
 
   window.addEventListener('hashchange', () => {
     const mod = String(location.hash || '').replace(/^#/, '');
-    if (MODULES.some(m => m.id === mod) && mod !== state.activeModule) {
+    if (ALL_MODULE_IDS.has(mod) && mod !== state.activeModule) {
       switchModule(mod);
     }
   });

@@ -1,13 +1,17 @@
-# Cloudflare Pages configuration.
-# Note: Configure the D1 database binding named `DB` and all Secrets
-# in Cloudflare Pages > Settings > Functions / Variables and Secrets,
-# then trigger a new deployment for changes to take effect.
+# Cloudflare Workers + Static Assets configuration (compatible with `npx wrangler deploy`).
+# Bind the D1 database (`DB`) and set Secrets (e.g. GEMINI_API_KEY, GITHUB_TOKEN, etc.)
+# in Cloudflare Dashboard > Workers & Pages > Settings > Variables and Secrets.
 name = "nnn-canvas-blog"
+main = "src/worker.js"
 compatibility_date = "2025-12-01"
-pages_build_output_dir = "./dist"
+compatibility_flags = ["nodejs_compat"]
 
-# Reference binding metadata for local Wrangler commands only.
-# In Cloudflare Pages Dashboard, bind `DB` separately for Production and Preview.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# D1 database binding
 [[d1_databases]]
 binding = "DB"
 database_name = "nnn"

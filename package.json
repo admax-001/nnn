@@ -7,7 +7,7 @@
     "build": "node scripts/build.js && node scripts/inject-ai.js && node scripts/inject-editor.js && node scripts/inject-admin-entry.js && node scripts/inject-announcement.js && node scripts/inject-dynamic-post.js && node scripts/inject-markdown-style.js && node scripts/inject-admin-workbench.js && node scripts/inject-site-sync.js && node scripts/inject-analyzer.js",
     "dev": "npm run build && node server.mjs",
     "start": "node server.mjs",
-    "deploy:pages": "node scripts/deploy-pages.js",
+    "deploy": "wrangler deploy",
     "test:contract": "node test/api-contract.mjs",
     "test:preview-auth": "node scripts/verify-admin-auth.mjs"
   },

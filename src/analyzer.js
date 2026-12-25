@@ -307,6 +307,58 @@
     },
   ];
 
+  const QUIZ_BANK = [
+    {
+      q: '一条 12 秒冲突视频配文“某地路人冷漠无视”，没有出现前 2 分钟和报警画面。第一步最该查什么？',
+      options: ['直接转发并批评现场路人', '抽帧反搜并寻找完整视频与属地通报', '看评论区点赞最高的推测'],
+      answer: 1,
+      explain: '情绪剪辑常隐藏起因与后续，优先反搜关键帧、核对拍摄时间与完整上下文，才能避免断章误判。',
+    },
+    {
+      q: '群里疯传“紧急通知：下月起某项补贴全面取消”，没有文号也没有官方链接，典型风险是什么？',
+      options: ['可能是旧条款被抽掉前提后循环翻炒', '只要很多群都在转就一定准确', '用感叹号越多说明消息越权威'],
+      answer: 0,
+      explain: '“下月起”“紧急通知”是典型无时间戳模板，常将局部调整或往年征求意见夸张为“全面取消”。',
+    },
+    {
+      q: '分析同一公共事件时，为什么“三+一时间轴”要把“小道推断”单独隔开？',
+      options: ['为了让页面显得内容更长', '防止未经证实的猜测与已确认事实混淆传播', '因为官方信息永远不需要核对'],
+      answer: 1,
+      explain: '将官方政策、商业逐利、民生公正三条主线与“未证实推断”视觉隔离，能保留观察视角而不误导结论。',
+    },
+    {
+      q: '一篇测评文章开头放了“行业震动”大标题，结尾却悄悄挂着某品牌独家优惠券，最需要警惕什么？',
+      options: ['文章排版不够紧凑', '商业逐利动机是否影响了客观性与数据口径', '图片清晰度不够高'],
+      answer: 1,
+      explain: '核查商业利益关联能识别“软文伪装科普”，判断文中对比样本与统计口径是否被刻意筛选。',
+    },
+    {
+      q: '看到某截图里“权威专家内部发言”但字号模糊、日期缺失，正确的态度是？',
+      options: ['先截屏发朋友圈问问大家', '先标为“存疑/未证实”，检索权威机构公开原文', '直接按专家头衔默认可信'],
+      answer: 1,
+      explain: '聊天记录与伪造截图制作成本极低，找不到原始公开出处时保持“存疑”比抢先定性更负责任。',
+    },
+  ];
+
+  const STORAGE_BOOKMARKS = 'sy-bookmarks-v1';
+  const STORAGE_READ = 'sy-read-v1';
+  const STORAGE_QUIZ = 'sy-quiz-streak-v1';
+  const STORAGE_CHECKS = 'sy-checks-v1';
+
+  function loadJson(key, fallback) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) || 'null');
+      return v ?? fallback;
+    } catch { return fallback; }
+  }
+  function saveJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+  }
+
+  const PAGE_TYPE = document.body?.dataset?.page || 'home';
+  const IS_REPORT_PAGE = PAGE_TYPE === 'report';
+  const IS_ANALYZE_PAGE = PAGE_TYPE === 'analyze';
+
   const state = {
     mode: 'url',
     contentType: 'auto',
@@ -314,6 +366,7 @@
     currentReport: SAMPLE_CASES[0],
     currentHistoryId: null,
     history: [],
+    posts: [],
     pendingDeleteId: null,
     loading: false,
     videoMeta: null,
@@ -321,6 +374,18 @@
     imageDataUrl: '',
     imageMeta: null,
     statusMessage: null, // { type: 'notice' | 'error', text: string, meta?: object }
+    // Portal navigation & discovery state
+    searchQuery: '',
+    sideFilter: 'all', // all | article | report | video | joke | image | saved
+    selectedTag: '',
+    announcement: null,
+    gossipOffset: 0,
+    bookmarks: loadJson(STORAGE_BOOKMARKS, []),
+    readIds: loadJson(STORAGE_READ, []),
+    checkState: loadJson(STORAGE_CHECKS, {}),
+    quizIndex: Math.floor(Math.random() * QUIZ_BANK.length),
+    quizPicked: null,
+    quizStreak: Number(localStorage.getItem(STORAGE_QUIZ) || 0),
   };
 
   function esc(value) {
@@ -762,8 +827,13 @@
             <ul>${(r.missingContext || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>暂未列出额外缺失项。</li>'}</ul>
           </div>
           <div class="sy-list-box">
-            <h4>建议执行的独立核查步骤</h4>
-            <ol>${(r.verificationSteps || []).map(x => `<li>${esc(x)}</li>`).join('') || '<li>请回溯原始出处并比对多方独立信源。</li>'}</ol>
+            <h4>建议执行的独立核查步骤${IS_REPORT_PAGE ? '（可勾选）' : ''}</h4>
+            <ol style="${IS_REPORT_PAGE ? 'list-style:none;padding-left:0;display:grid;gap:8px;' : ''}">${(r.verificationSteps || []).map((x, idx) => {
+              if (!IS_REPORT_PAGE) return `<li>${esc(x)}</li>`;
+              const checkKey = `${state.currentReport?.id || 'report'}:${idx}`;
+              const done = Boolean(state.checkState[checkKey]);
+              return `<li><label class="sy-check-item ${done ? 'done' : ''}"><input type="checkbox" data-check-step="${esc(checkKey)}" ${done ? 'checked' : ''}><span>${esc(x)}</span></label></li>`;
+            }).join('') || '<li>请回溯原始出处并比对多方独立信源。</li>'}</ol>
           </div>
         </div>
 
@@ -775,6 +845,14 @@
       btn.addEventListener('click', () => {
         state.activeTrack = btn.getAttribute('data-track');
         renderReport();
+      });
+    });
+    container.querySelectorAll('[data-check-step]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const key = cb.getAttribute('data-check-step');
+        state.checkState[key] = cb.checked;
+        saveJson(STORAGE_CHECKS, state.checkState);
+        cb.closest('.sy-check-item')?.classList.toggle('done', cb.checked);
       });
     });
   }
@@ -833,32 +911,483 @@
     });
   }
 
+  function showToast(msg) {
+    const el = document.getElementById('sy-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function markRead(key) {
+    if (!key) return;
+    if (!state.readIds.includes(key)) {
+      state.readIds.push(key);
+      state.readIds = state.readIds.slice(-120);
+      saveJson(STORAGE_READ, state.readIds);
+    }
+  }
+
+  function toggleBookmark(key) {
+    if (!key) return false;
+    const exists = state.bookmarks.includes(key);
+    state.bookmarks = exists ? state.bookmarks.filter(k => k !== key) : [key, ...state.bookmarks];
+    saveJson(STORAGE_BOOKMARKS, state.bookmarks);
+    showToast(exists ? '已取消收藏' : '已加入我的收藏');
+    return !exists;
+  }
+
+  const POST_COVERS = {
+    'a-quieter-way-to-read-the-web': '/assets/covers/quiet-reading.jpg',
+    'notes-that-connect-not-accumulate': '/assets/covers/connected-notes.jpg',
+    'make-room-for-a-useful-question': '/assets/covers/useful-question.jpg',
+    'a-field-guide-to-digital-gardens': '/assets/covers/digital-garden.jpg',
+  };
+  const SAMPLE_COVERS = {
+    'sample-video-cut': '/assets/covers/video-cut.jpg',
+    'sample-joke-rumor': '/assets/covers/joke-rumor.jpg',
+    'sample-article-promo': '/assets/covers/article-promo.jpg',
+  };
+  const FALLBACK_COVERS = [
+    '/assets/covers/quiet-reading.jpg',
+    '/assets/covers/connected-notes.jpg',
+    '/assets/covers/useful-question.jpg',
+    '/assets/covers/digital-garden.jpg',
+    '/assets/covers/video-cut.jpg',
+    '/assets/covers/joke-rumor.jpg',
+    '/assets/covers/article-promo.jpg',
+  ];
+
+  function buildFeedItems() {
+    const items = [];
+    state.posts.forEach((p, idx) => {
+      const slug = p.slug || '';
+      const key = `post:${slug}`;
+      const cover = POST_COVERS[slug] || FALLBACK_COVERS[idx % FALLBACK_COVERS.length];
+      items.push({
+        key,
+        kind: 'article',
+        contentType: 'article',
+        author: '溯源专栏',
+        seal: '文',
+        likes: Number(p.readCount || 0),
+        cover,
+        isRumor: false,
+        title: p.title || slug,
+        summary: p.summary || '',
+        tags: Array.isArray(p.tags) ? p.tags : [],
+        href: `/blog/${encodeURIComponent(slug)}/`,
+        searchBlob: `${p.title || ''} ${p.summary || ''} ${(p.tags || []).join(' ')}`.toLowerCase(),
+      });
+    });
+    state.history.forEach((h, idx) => {
+      const key = `analysis:${h.id}`;
+      const ct = h.contentType || 'article';
+      const cover = ct === 'video' ? '/assets/covers/video-cut.jpg'
+        : ct === 'joke' ? '/assets/covers/joke-rumor.jpg'
+        : FALLBACK_COVERS[(idx + 2) % FALLBACK_COVERS.length];
+      items.push({
+        key,
+        kind: 'report',
+        contentType: ct,
+        author: `核查 · ${TYPE_LABELS[ct] || '档案'}`,
+        seal: '查',
+        likes: 0,
+        cover,
+        isRumor: false,
+        title: h.title || `核查 #${h.id}`,
+        summary: h.overallVerdict || h.summary || '',
+        tags: [TYPE_LABELS[ct] || '核查', '实时归档'],
+        href: `/report/?id=${encodeURIComponent(h.id)}`,
+        searchBlob: `${h.title || ''} ${h.summary || ''} ${h.overallVerdict || ''} ${TYPE_LABELS[ct] || ''}`.toLowerCase(),
+      });
+    });
+    SAMPLE_CASES.forEach((sc, idx) => {
+      const r = sc.result;
+      const ct = r.contentType || 'article';
+      items.push({
+        key: `sample:${sc.id}`,
+        kind: 'report',
+        contentType: ct,
+        author: ct === 'video' ? '视频核查示例' : ct === 'joke' ? '段子辨析示例' : '文章核查示例',
+        seal: ct === 'video' ? '视' : ct === 'joke' ? '段' : '例',
+        likes: [28, 44, 67][idx % 3],
+        cover: SAMPLE_COVERS[sc.id] || FALLBACK_COVERS[idx % FALLBACK_COVERS.length],
+        isRumor: false,
+        title: r.title,
+        summary: r.summary,
+        tags: [TYPE_LABELS[ct] || '核查', '示例归档'],
+        href: `/report/?sample=${encodeURIComponent(sc.id)}`,
+        searchBlob: `${r.title} ${r.summary} ${r.overallVerdict} ${TYPE_LABELS[ct] || ''} 三+一 时间轴`.toLowerCase(),
+      });
+      const rumor = (r.timeline || []).find(t => t.track === 'rumor');
+      if (rumor) {
+        items.push({
+          key: `rumor:${sc.id}`,
+          kind: 'gossip',
+          contentType: 'gossip',
+          author: '小道推断 · 未证实',
+          seal: '瓜',
+          likes: [12, 19, 9][idx % 3],
+          cover: '',
+          isRumor: true,
+          rumorQuote: rumor.headline,
+          title: `${rumor.headline}（待核验）`,
+          summary: rumor.detail,
+          tags: ['八卦', '未证实'],
+          href: `/report/?sample=${encodeURIComponent(sc.id)}`,
+          searchBlob: `${rumor.headline} ${rumor.detail} 八卦 小道推断 未证实`.toLowerCase(),
+        });
+      }
+    });
+    if (state.gossipOffset > 0 && items.length > 1) {
+      const shift = state.gossipOffset % items.length;
+      return [...items.slice(shift), ...items.slice(0, shift)];
+    }
+    // Stagger top row to mirror reference screenshot: short 4:3 (left) vs tall 3:4 (right)
+    const shortCovers = ['useful-question.jpg', 'joke-rumor.jpg'];
+    const tallCovers = ['video-cut.jpg', 'quiet-reading.jpg', 'digital-garden.jpg'];
+    const isShort = it => !it.isRumor && shortCovers.some(name => String(it.cover || '').endsWith(name));
+    const isTall = it => !it.isRumor && tallCovers.some(name => String(it.cover || '').endsWith(name));
+    const ordered = [];
+    const shortPool = items.filter(isShort);
+    const tallPool = items.filter(isTall);
+    const restPool = items.filter(it => !isShort(it) && !isTall(it));
+    const maxLen = Math.max(shortPool.length, tallPool.length, restPool.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (shortPool[i]) ordered.push(shortPool[i]);
+      if (tallPool[i]) ordered.push(tallPool[i]);
+      if (restPool[i]) ordered.push(restPool[i]);
+    }
+    return ordered;
+  }
+
+  const SIDE_FILTER_TITLES = {
+    all: '推荐',
+    gossip: '八卦',
+    article: '文章',
+    report: '核查报告',
+    video: '视频',
+    joke: '段子',
+    image: '图片',
+    saved: '收藏',
+  };
+
+  function buildGossipItems() {
+    const list = [];
+    for (const h of state.history) {
+      list.push({
+        key: `analysis:${h.id}`,
+        badge: '最新核查',
+        date: String(h.createdAt || '').slice(0, 10) || '近期',
+        title: h.title || `核查档案 #${h.id}`,
+        detail: h.overallVerdict || '点击进入独立页面查看完整时间轴与小道推断核验。',
+        href: `/report/?id=${encodeURIComponent(h.id)}`,
+      });
+    }
+    for (const sc of SAMPLE_CASES) {
+      const rumor = (sc.result.timeline || []).find(t => t.track === 'rumor');
+      list.push({
+        key: `sample:${sc.id}`,
+        badge: '小道推断 · 未证实',
+        date: rumor?.date || '示例归档',
+        title: rumor?.headline || sc.result.title,
+        detail: rumor?.detail || sc.result.summary,
+        href: `/report/?sample=${encodeURIComponent(sc.id)}`,
+      });
+    }
+    return list;
+  }
+
+  function renderGossip() {
+    const annEl = document.getElementById('sy-announcement-slot');
+    if (annEl) {
+      if (state.announcement?.enabled && state.announcement?.text) {
+        annEl.hidden = false;
+        annEl.innerHTML = `<span class="sy-announcement-label">置顶动态：</span><span>${esc(state.announcement.text)}</span>`;
+      } else {
+        annEl.hidden = true;
+        annEl.innerHTML = '';
+      }
+    }
+
+    const strip = document.getElementById('sy-gossip-strip');
+    if (!strip) return;
+    const all = buildGossipItems();
+    if (!all.length) {
+      strip.innerHTML = '<div class="sy-gossip-empty">暂无最新八卦或传闻动态。</div>';
+      return;
+    }
+    const ordered = all.map((_, idx) => all[(idx + state.gossipOffset) % all.length]).slice(0, 6);
+    strip.innerHTML = ordered.map(g => `
+      <a class="sy-gossip-card" href="${esc(g.href)}" data-read-key="${esc(g.key)}">
+        <div class="sy-gossip-meta">
+          <span class="sy-gossip-flag">${esc(g.badge)}</span>
+          <span aria-hidden="true">·</span>
+          <span class="tnum">${esc(g.date)}</span>
+        </div>
+        <h3 class="sy-gossip-title">${esc(g.title)}</h3>
+        <p class="sy-gossip-detail">${esc(g.detail)}</p>
+      </a>`).join('');
+    strip.querySelectorAll('[data-read-key]').forEach(a => {
+      a.addEventListener('click', () => markRead(a.getAttribute('data-read-key')));
+    });
+    if (state.sideFilter === 'gossip') {
+      // Keep renderPortal focused on gossip pins
+    }
+  }
+
+  function filterFeed(items) {
+    const q = state.searchQuery.trim().toLowerCase();
+    return items.filter(item => {
+      if (state.sideFilter === 'gossip' && !item.isRumor) return false;
+      if (state.sideFilter === 'article' && item.kind !== 'article') return false;
+      if (state.sideFilter === 'report' && item.kind !== 'report') return false;
+      if (state.sideFilter === 'saved' && !state.bookmarks.includes(item.key)) return false;
+      if (['video', 'joke', 'image'].includes(state.sideFilter) && item.contentType !== state.sideFilter) return false;
+      if (state.selectedTag && !item.tags.some(t => t === state.selectedTag)) return false;
+      if (q && !item.searchBlob.includes(q)) return false;
+      return true;
+    });
+  }
+
+  function syncCategoryStrip() {
+    document.querySelectorAll('#sy-cat-strip [data-cat]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-cat') === state.sideFilter);
+    });
+  }
+
+  function setBottomNavActive(key) {
+    document.querySelectorAll('.sy-bottom-bar [data-bnav]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-bnav') === key);
+    });
+  }
+
+  function resetAllFilters() {
+    state.searchQuery = '';
+    state.sideFilter = 'all';
+    state.selectedTag = '';
+    const input = document.getElementById('sy-global-search');
+    if (input) input.value = '';
+    const clr = document.getElementById('sy-search-clear');
+    if (clr) clr.hidden = true;
+    syncCategoryStrip();
+    setBottomNavActive('home');
+    renderPortal();
+  }
+
+  function renderSidebar(allItems) {
+    const navEl = document.getElementById('sy-side-nav');
+    if (navEl) {
+      const countOf = fn => allItems.filter(fn).length;
+      const defs = [
+        ['all', '推荐全部', countOf(() => true)],
+        ['gossip', '八卦 · 未证实', countOf(i => i.isRumor)],
+        ['article', '深度文章', countOf(i => i.kind === 'article')],
+        ['video', '视频核查', countOf(i => i.contentType === 'video')],
+        ['joke', '段子辨析', countOf(i => i.contentType === 'joke')],
+        ['image', '图片验真', countOf(i => i.contentType === 'image')],
+        ['saved', '我的收藏', countOf(i => state.bookmarks.includes(i.key))],
+      ];
+      navEl.innerHTML = defs.map(([k, label, cnt]) => `
+        <button type="button" class="sy-side-item ${state.sideFilter === k ? 'active' : ''}" data-side-filter="${k}">
+          <span>${esc(label)}</span>
+          <span class="sy-side-count">${cnt}</span>
+        </button>`).join('');
+      navEl.querySelectorAll('[data-side-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.sideFilter = btn.getAttribute('data-side-filter');
+          state.selectedTag = '';
+          closeSidebar();
+          syncCategoryStrip();
+          setBottomNavActive(state.sideFilter === 'gossip' ? 'gossip' : 'home');
+          renderPortal();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+
+    const tagsEl = document.getElementById('sy-side-tags');
+    if (tagsEl) {
+      const freq = new Map();
+      for (const item of allItems) {
+        for (const t of item.tags) freq.set(t, (freq.get(t) || 0) + 1);
+      }
+      const sorted = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+      tagsEl.innerHTML = sorted.length
+        ? sorted.map(([t, c]) => `<button type="button" class="sy-tag-link ${state.selectedTag === t ? 'active' : ''}" data-tag-pick="${esc(t)}">${esc(t)} (${c})</button>`).join('')
+        : '<span style="font-size:12px;color:#78716C;">暂无标签</span>';
+      tagsEl.querySelectorAll('[data-tag-pick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.getAttribute('data-tag-pick');
+          state.selectedTag = state.selectedTag === t ? '' : t;
+          closeSidebar();
+          renderPortal();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+
+    const readEl = document.getElementById('sy-stat-read');
+    const savedEl = document.getElementById('sy-stat-saved');
+    if (readEl) readEl.textContent = String(state.readIds.length);
+    if (savedEl) savedEl.textContent = String(state.bookmarks.length);
+  }
+
+  function renderQuizWidget() {
+    const box = document.getElementById('sy-quiz-box');
+    const streakEl = document.getElementById('sy-quiz-streak');
+    if (!box) return;
+    if (streakEl) streakEl.textContent = `连对 ${state.quizStreak}`;
+    const q = QUIZ_BANK[state.quizIndex % QUIZ_BANK.length];
+    const answered = state.quizPicked !== null;
+    box.innerHTML = `
+      <p class="sy-quiz-q">${esc(q.q)}</p>
+      <div class="sy-quiz-options">
+        ${q.options.map((opt, idx) => {
+          let cls = '';
+          if (answered) {
+            if (idx === q.answer) cls = 'correct';
+            else if (idx === state.quizPicked) cls = 'wrong';
+          }
+          return `<button type="button" class="sy-quiz-opt ${cls}" data-quiz-opt="${idx}" ${answered ? 'disabled' : ''}>${esc(opt)}</button>`;
+        }).join('')}
+      </div>
+      ${answered ? `<p class="sy-quiz-explain">${esc(q.explain)}</p>` : ''}
+      <div class="sy-quiz-foot">
+        <span>${answered ? (state.quizPicked === q.answer ? '判断准确' : '再琢磨一下') : `第 ${(state.quizIndex % QUIZ_BANK.length) + 1} / ${QUIZ_BANK.length} 题`}</span>
+        <button type="button" class="sy-quiz-next" id="sy-quiz-next">${answered ? '下一题 →' : '换一题'}</button>
+      </div>`;
+    box.querySelectorAll('[data-quiz-opt]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const picked = Number(btn.getAttribute('data-quiz-opt'));
+        state.quizPicked = picked;
+        if (picked === q.answer) {
+          state.quizStreak += 1;
+          showToast(`回答正确！连对 ${state.quizStreak} 题`);
+        } else {
+          state.quizStreak = 0;
+        }
+        try { localStorage.setItem(STORAGE_QUIZ, String(state.quizStreak)); } catch {}
+        renderQuizWidget();
+      });
+    });
+    box.querySelector('#sy-quiz-next')?.addEventListener('click', () => {
+      state.quizIndex = (state.quizIndex + 1) % QUIZ_BANK.length;
+      state.quizPicked = null;
+      renderQuizWidget();
+    });
+  }
+
+  function renderPortal() {
+    const grid = document.getElementById('sy-feed-grid');
+    if (!grid) return;
+    const allItems = buildFeedItems();
+    renderSidebar(allItems);
+    syncCategoryStrip();
+    const filtered = filterFeed(allItems);
+
+    const activeBar = document.getElementById('sy-active-filter-bar');
+    const activeLabel = document.getElementById('sy-active-filter-label');
+    const showActiveBar = Boolean(state.searchQuery.trim() || state.selectedTag);
+    if (activeBar) activeBar.hidden = !showActiveBar;
+    if (activeLabel) {
+      activeLabel.textContent = state.searchQuery.trim()
+        ? `搜索“${state.searchQuery.trim()}” · ${filtered.length} 条结果`
+        : state.selectedTag
+          ? `标签“${state.selectedTag}” · ${filtered.length} 条结果`
+          : '';
+    }
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="sy-empty-feed">
+        <div>${state.sideFilter === 'saved' ? '还没有收藏任何卡片，点击右下角爱心即可收藏。' : '未找到匹配的卡片内容。'}</div>
+        <button type="button" class="sy-action-btn" id="sy-reset-filters">回到推荐</button>
+      </div>`;
+      grid.querySelector('#sy-reset-filters')?.addEventListener('click', resetAllFilters);
+      return;
+    }
+
+    const colCount = window.innerWidth >= 1080 ? 4 : window.innerWidth >= 720 ? 3 : 2;
+    const cols = Array.from({ length: colCount }, () => []);
+    filtered.forEach((item, idx) => {
+      cols[idx % colCount].push({ item, idx });
+    });
+
+    const rumorTones = ['', 'tone-blue', 'tone-warm'];
+    const renderPin = ({ item, idx }) => {
+      const liked = state.bookmarks.includes(item.key);
+      const count = Number(item.likes || 0) + (liked ? 1 : 0);
+      const toneClass = rumorTones[idx % rumorTones.length];
+      const coverHtml = item.isRumor
+        ? `<div class="sy-pin-cover-rumor ${toneClass}">
+            <span class="sy-pin-rumor-kicker">小道推断 · 未证实</span>
+            <div class="sy-pin-rumor-quote">“${esc(item.rumorQuote || item.title)}”</div>
+          </div>`
+        : `<img class="sy-pin-cover" src="${esc(item.cover)}" alt="${esc(item.title)}" loading="lazy" decoding="async">`;
+
+      return `
+        <article class="sy-pin">
+          <a class="sy-pin-media-link" href="${esc(item.href)}" data-read-key="${esc(item.key)}">
+            <div class="sy-pin-cover-wrap">${coverHtml}</div>
+            <h3 class="sy-pin-title">${esc(item.title)}</h3>
+          </a>
+          <div class="sy-pin-meta">
+            <span class="sy-pin-author">
+              <span class="sy-pin-avatar is-${esc(item.contentType)}" aria-hidden="true">${esc(item.seal || '溯')}</span>
+              <span class="sy-pin-author-name">${esc(item.author)}</span>
+            </span>
+            <button type="button" class="sy-pin-like ${liked ? 'liked' : ''}" data-bm-key="${esc(item.key)}" aria-label="${liked ? '取消收藏' : '收藏'}">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+              <span>${count}</span>
+            </button>
+          </div>
+        </article>`;
+    };
+
+    grid.innerHTML = cols.map(entries => `<div class="sy-masonry-col">${entries.map(renderPin).join('')}</div>`).join('');
+
+    grid.querySelectorAll('[data-read-key]').forEach(a => {
+      a.addEventListener('click', () => markRead(a.getAttribute('data-read-key')));
+    });
+    grid.querySelectorAll('[data-bm-key]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleBookmark(btn.getAttribute('data-bm-key'));
+        renderPortal();
+      });
+    });
+  }
+
   function renderSamples() {
     const grid = document.getElementById('sy-samples-grid');
     if (!grid) return;
     grid.innerHTML = SAMPLE_CASES.map(sc => `
-      <button type="button" class="sy-sample-card ${state.currentReport?.id === sc.id ? 'active' : ''}" data-sample-id="${esc(sc.id)}">
+      <a class="sy-sample-card ${state.currentReport?.id === sc.id ? 'active' : ''}" href="/report/?sample=${encodeURIComponent(sc.id)}">
         <div class="sy-sample-meta">${esc(sc.sourceLabel)} · ${esc(TYPE_LABELS[sc.result.contentType] || '内容')}</div>
         <h3 class="sy-sample-title">${esc(sc.result.title)}</h3>
         <p class="sy-sample-desc">${esc(sc.result.summary)}</p>
-        <div class="sy-sample-foot">查看三+一时间轴与审查报告 →</div>
-      </button>
+        <div class="sy-sample-foot">打开独立全文报告 →</div>
+      </a>
     `).join('');
+  }
 
-    grid.querySelectorAll('[data-sample-id]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-sample-id');
-        const found = SAMPLE_CASES.find(s => s.id === id);
-        if (!found) return;
-        state.currentReport = found;
-        state.currentHistoryId = null;
-        state.activeTrack = 'all';
-        renderSamples();
-        renderHistory();
-        renderReport();
-        document.getElementById('report')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    });
+  async function loadAnnouncement() {
+    const { ok, payload } = await api('/api/v1/announcement');
+    if (ok && payload?.data) {
+      state.announcement = payload.data;
+      renderGossip();
+    }
+  }
+
+  async function loadPosts() {
+    const { ok, payload } = await api('/api/v1/posts?page_size=50');
+    if (ok && Array.isArray(payload?.data?.items)) {
+      state.posts = payload.data.items;
+      renderPortal();
+    }
   }
 
   async function loadHistory() {
@@ -866,30 +1395,14 @@
     if (ok && Array.isArray(payload?.data?.items)) {
       state.history = payload.data.items;
       renderHistory();
+      renderGossip();
+      renderPortal();
     }
   }
 
   async function openHistoryItem(id) {
-    const { ok, payload } = await api(`/api/v1/analyses/${id}`);
-    if (!ok || !payload?.data?.result) {
-      state.statusMessage = { type: 'error', text: payload?.message || '读取该条核查记录失败。' };
-      renderStatusBanner();
-      return;
-    }
-    const d = payload.data;
-    state.currentHistoryId = d.id;
-    state.currentReport = {
-      id: `history-${d.id}`,
-      sourceLabel: `实时核查归档 · ${MODE_LABELS[d.mode] || d.mode}`,
-      sourceUrl: d.sourceUrl || '',
-      createdAt: d.createdAt,
-      result: d.result,
-    };
-    state.activeTrack = 'all';
-    renderSamples();
-    renderHistory();
-    renderReport();
-    document.getElementById('report')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    markRead(`analysis:${id}`);
+    window.location.href = `/report/?id=${encodeURIComponent(id)}`;
   }
 
   async function deleteHistoryItem(id) {
@@ -901,12 +1414,8 @@
       return;
     }
     state.history = state.history.filter(item => item.id !== id);
-    if (state.currentHistoryId === id) {
-      state.currentHistoryId = null;
-      state.currentReport = SAMPLE_CASES[0];
-      renderReport();
-    }
     renderHistory();
+    renderPortal();
   }
 
   async function handleSubmit(event) {
@@ -951,19 +1460,13 @@
         return;
       }
       const d = payload.data;
-      state.currentHistoryId = d.id || null;
-      state.currentReport = {
-        id: d.id ? `history-${d.id}` : `live-${Date.now()}`,
-        sourceLabel: `实时核查报告 · ${MODE_LABELS[d.mode] || d.mode}`,
-        sourceUrl: d.sourceUrl || urlVal,
-        createdAt: d.createdAt || new Date().toISOString(),
-        result: d.result,
-      };
-      state.activeTrack = 'all';
-      renderSamples();
-      renderReport();
+      if (d?.id) {
+        markRead(`analysis:${d.id}`);
+        window.location.href = `/report/?id=${encodeURIComponent(d.id)}`;
+        return;
+      }
       await loadHistory();
-      document.getElementById('report')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToast('核查完成，已加入上方内容库');
     } catch {
       state.statusMessage = { type: 'error', text: '网络请求异常，未能连接到核查服务。' };
       renderStatusBanner();
@@ -1005,7 +1508,203 @@
     });
   }
 
-  function init() {
+  async function initReportPage() {
+    const params = new URLSearchParams(window.location.search);
+    const sampleId = params.get('sample');
+    const historyId = params.get('id');
+    let bmKey = '';
+
+    if (historyId && /^\d+$/.test(historyId)) {
+      bmKey = `analysis:${historyId}`;
+      const { ok, payload } = await api(`/api/v1/analyses/${historyId}`);
+      if (ok && payload?.data?.result) {
+        const d = payload.data;
+        state.currentHistoryId = d.id;
+        state.currentReport = {
+          id: `history-${d.id}`,
+          sourceLabel: `实时核查归档 · ${MODE_LABELS[d.mode] || d.mode}`,
+          sourceUrl: d.sourceUrl || '',
+          createdAt: d.createdAt,
+          result: d.result,
+        };
+        document.title = `${d.result.title} · 溯源`;
+      } else {
+        const box = document.getElementById('sy-report-container');
+        if (box) box.innerHTML = `<div class="sy-empty-feed">未找到编号为 ${esc(historyId)} 的核查报告，可能已被删除。<a class="sy-action-btn" href="/#feed">返回内容库</a></div>`;
+        renderSamples();
+        return;
+      }
+    } else {
+      const found = SAMPLE_CASES.find(s => s.id === sampleId) || SAMPLE_CASES[0];
+      bmKey = `sample:${found.id}`;
+      state.currentReport = found;
+      document.title = `${found.result.title} · 溯源`;
+    }
+
+    markRead(bmKey);
+    renderReport();
+    renderSamples();
+
+    const bmBtn = document.getElementById('sy-rp-bookmark');
+    const syncBm = () => {
+      if (!bmBtn) return;
+      const saved = state.bookmarks.includes(bmKey);
+      bmBtn.classList.toggle('active', saved);
+      bmBtn.textContent = saved ? '★ 已收藏' : '☆ 收藏报告';
+    };
+    syncBm();
+    bmBtn?.addEventListener('click', () => {
+      toggleBookmark(bmKey);
+      syncBm();
+    });
+    document.getElementById('sy-rp-share')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast('已复制报告链接');
+      } catch {
+        showToast('请从浏览器地址栏复制链接');
+      }
+    });
+  }
+
+  function openSidebar() {
+    document.body.classList.add('sy-sidebar-open');
+    document.getElementById('sy-sidebar-toggle')?.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeSidebar() {
+    document.body.classList.remove('sy-sidebar-open');
+    document.getElementById('sy-sidebar-toggle')?.setAttribute('aria-expanded', 'false');
+  }
+
+  function initHomePage() {
+    // Search drawer toggle + global live search + Ctrl/Cmd+K shortcut
+    const searchDrawer = document.getElementById('sy-search-drawer');
+    const searchToggle = document.getElementById('sy-search-toggle');
+    const searchClose = document.getElementById('sy-search-close');
+    const searchInput = document.getElementById('sy-global-search');
+    const searchClear = document.getElementById('sy-search-clear');
+
+    const openSearch = () => {
+      if (!searchDrawer) return;
+      searchDrawer.hidden = false;
+      searchToggle?.setAttribute('aria-expanded', 'true');
+      setTimeout(() => searchInput?.focus(), 20);
+    };
+    const closeSearch = () => {
+      if (!searchDrawer) return;
+      searchDrawer.hidden = true;
+      searchToggle?.setAttribute('aria-expanded', 'false');
+    };
+
+    searchToggle?.addEventListener('click', () => {
+      if (searchDrawer?.hidden) openSearch();
+      else closeSearch();
+    });
+    searchClose?.addEventListener('click', closeSearch);
+    searchInput?.addEventListener('input', () => {
+      state.searchQuery = searchInput.value;
+      if (searchClear) searchClear.hidden = !state.searchQuery;
+      renderPortal();
+      if (state.searchQuery.trim()) {
+        document.getElementById('feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    searchClear?.addEventListener('click', () => {
+      state.searchQuery = '';
+      if (searchInput) { searchInput.value = ''; searchInput.focus(); }
+      searchClear.hidden = true;
+      renderPortal();
+    });
+    window.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        openSearch();
+      } else if (e.key === 'Escape') {
+        if (searchDrawer && !searchDrawer.hidden) closeSearch();
+        closeSidebar();
+      }
+    });
+
+    // Mobile sidebar drawer
+    document.getElementById('sy-sidebar-toggle')?.addEventListener('click', () => {
+      if (document.body.classList.contains('sy-sidebar-open')) closeSidebar();
+      else openSidebar();
+    });
+    document.getElementById('sy-sidebar-close')?.addEventListener('click', closeSidebar);
+    document.getElementById('sy-sidebar-backdrop')?.addEventListener('click', closeSidebar);
+
+    // Category strip tabs (matching reference screenshot)
+    document.querySelectorAll('#sy-cat-strip [data-cat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.sideFilter = btn.getAttribute('data-cat');
+        state.selectedTag = '';
+        syncCategoryStrip();
+        setBottomNavActive(state.sideFilter === 'gossip' ? 'gossip' : 'home');
+        renderPortal();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    // Honor ?tab=gossip or ?tab=saved when coming back from /report/
+    const initTab = new URLSearchParams(window.location.search).get('tab');
+    if (initTab && SIDE_FILTER_TITLES[initTab]) {
+      state.sideFilter = initTab;
+      syncCategoryStrip();
+    }
+
+    // Floating refresh button
+    document.getElementById('sy-fab-refresh')?.addEventListener('click', () => {
+      state.gossipOffset += 1;
+      renderPortal();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast('已刷新卡片顺序');
+    });
+
+    document.getElementById('sy-feed-reset')?.addEventListener('click', resetAllFilters);
+
+    // Fixed bottom icon bar
+    document.querySelectorAll('.sy-bottom-bar button[data-bnav]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-bnav');
+        closeSearch();
+        if (key === 'home') {
+          closeSidebar();
+          resetAllFilters();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (key === 'gossip') {
+          closeSidebar();
+          state.sideFilter = 'gossip';
+          state.selectedTag = '';
+          syncCategoryStrip();
+          setBottomNavActive('gossip');
+          renderPortal();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (key === 'me') {
+          openSidebar();
+        }
+      });
+    });
+
+    // Re-distribute masonry columns cleanly when crossing breakpoints
+    let lastColCount = window.innerWidth >= 1080 ? 4 : window.innerWidth >= 720 ? 3 : 2;
+    window.addEventListener('resize', () => {
+      const next = window.innerWidth >= 1080 ? 4 : window.innerWidth >= 720 ? 3 : 2;
+      if (next !== lastColCount) {
+        lastColCount = next;
+        renderPortal();
+      }
+    });
+
+    renderQuizWidget();
+    renderGossip();
+    renderPortal();
+    loadAnnouncement();
+    loadPosts();
+    loadHistory();
+  }
+
+  function bindAnalyzerForm() {
     document.querySelectorAll('[data-mode-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.mode = btn.getAttribute('data-mode-tab');
@@ -1014,14 +1713,12 @@
         renderMediaArea();
       });
     });
-
     document.querySelectorAll('[data-content-type]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.contentType = btn.getAttribute('data-content-type');
         renderMediaArea();
       });
     });
-
     bindDropzone('sy-video-dropzone', 'sy-video-input', async file => {
       state.statusMessage = { type: 'notice', text: '正在本机读取视频参数并抽样关键帧…' };
       renderStatusBanner();
@@ -1037,7 +1734,6 @@
         renderStatusBanner();
       }
     });
-
     bindDropzone('sy-image-dropzone', 'sy-image-input', async file => {
       try {
         const compressed = await compressLocalImage(file);
@@ -1051,13 +1747,19 @@
         renderStatusBanner();
       }
     });
-
     document.getElementById('sy-analyzer-form')?.addEventListener('submit', handleSubmit);
-
     renderMediaArea();
-    renderSamples();
-    renderReport();
     loadHistory();
+  }
+
+  function init() {
+    if (IS_REPORT_PAGE) {
+      initReportPage();
+    } else if (IS_ANALYZE_PAGE) {
+      bindAnalyzerForm();
+    } else {
+      initHomePage();
+    }
   }
 
   init();

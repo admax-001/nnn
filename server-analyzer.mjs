@@ -70,8 +70,15 @@ async function assertSafePublicUrl(rawUrl) {
   }
   let records;
   try {
-    records = await dns.lookup(hostname, { all: true });
-  } catch {
+    if (typeof dns?.lookup === 'function') {
+      records = await dns.lookup(hostname, { all: true });
+    } else {
+      return parsed;
+    }
+  } catch (err) {
+    if (err?.code === 'ERR_METHOD_NOT_IMPLEMENTED' || err?.code === 'ENOTFOUND' && /not implemented/i.test(String(err?.message || ''))) {
+      return parsed;
+    }
     throw Object.assign(new Error('无法解析该链接的域名，请检查链接是否可访问。'), { status: 422, code: 422003 });
   }
   if (!records || !records.length || records.some(r => isPrivateIp(r.address))) {
@@ -177,7 +184,13 @@ export async function fetchSafeUrlContext(rawUrl) {
         chunks.push(value);
       }
     }
-    const text = new TextDecoder('utf-8', { fatal: false }).decode(Buffer.concat(chunks));
+    const merged = new Uint8Array(total > maxBytes ? maxBytes : total);
+    let offset = 0;
+    for (const part of chunks) {
+      merged.set(part, offset);
+      offset += part.byteLength;
+    }
+    const text = new TextDecoder('utf-8', { fatal: false }).decode(merged);
     if (contentType.includes('text/html') || contentType.includes('xhtml')) {
       return parseHtmlSummary(text, safeUrl.href);
     }
@@ -386,7 +399,7 @@ function normalizeResult(raw, fallbackType) {
   };
 }
 
-export async function analyzeContentRequest(payload) {
+export async function analyzeContentRequest(payload, options = {}) {
   const mode = ['url', 'video', 'image', 'text'].includes(payload?.mode) ? payload.mode : 'text';
   const requestedType = ['video', 'joke', 'article', 'image'].includes(payload?.contentType) ? payload.contentType : 'auto';
   const fallbackType = requestedType === 'auto' ? (mode === 'video' ? 'video' : mode === 'image' ? 'image' : 'article') : requestedType;
@@ -434,7 +447,7 @@ export async function analyzeContentRequest(payload) {
     throw Object.assign(new Error('请上传需要核验的图片或填写相关背景说明。'), { status: 422, code: 422001 });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
+  const apiKey = options?.apiKey || (typeof process !== 'undefined' ? (process.env?.GEMINI_API_KEY || process.env?.GOOGLE_API_KEY) : '') || '';
   if (!apiKey) {
     const err = new Error('当前服务端尚未配置分析模型密钥，请在 Settings > Secrets 中添加 GEMINI_API_KEY 后再发起实时分析。你仍可先查看已提取的链接/视频元数据，或浏览下方归档案例演练。');
     err.status = 503;
