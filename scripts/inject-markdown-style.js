@@ -5,12 +5,12 @@ const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'dist');
 
 fs.copyFileSync(path.join(root, 'src', 'markdown-content.css'), path.join(out, 'assets', 'markdown-content.css'));
-const index = path.join(out, 'index.html');
-if (fs.existsSync(index)) {
-  let html = fs.readFileSync(index, 'utf8');
+const canvasIndex = path.join(out, 'admin', 'canvas', 'index.html');
+if (fs.existsSync(canvasIndex)) {
+  let html = fs.readFileSync(canvasIndex, 'utf8');
   const link = '<link rel="stylesheet" href="/assets/markdown-content.css">';
   if (!html.includes(link)) html = html.replace('</head>', `${link}</head>`);
-  fs.writeFileSync(index, html);
+  fs.writeFileSync(canvasIndex, html);
 }
 
 function visit(directory) {

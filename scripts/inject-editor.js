@@ -3,16 +3,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'dist');
-const index = path.join(out, 'index.html');
-if (!fs.existsSync(index)) throw new Error('dist/index.html missing; run the static builder first.');
+const index = path.join(out, 'admin', 'canvas', 'index.html');
+if (!fs.existsSync(index)) throw new Error('dist/admin/canvas/index.html missing; run the static builder first.');
 const html = fs.readFileSync(index, 'utf8');
 const match = html.match(/<script type="application\/json" id="canvas-data">([\s\S]*?)<\/script>/);
 if (!match) throw new Error('Could not find inline canvas data.');
 const posts = JSON.parse(match[1]).posts.map(({ id, title, summary, tags, date, body }) => ({ id, title, summary, tags, date, body }));
 const safeData = JSON.stringify(posts).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const page = `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff"><title>文章编辑器 · Canvas</title><link rel="stylesheet" href="/assets/site.css"><script defer src="/assets/editor.js"></script></head>
-<body class="editor-page"><header class="topbar editor-topbar"><a class="brand" href="/" aria-label="返回 Canvas"><span class="brand-mark">c</span><span>canvas<span class="brand-dot">.</span></span></a><div class="editor-top-actions"><span id="draft-status" class="draft-status">草稿自动保存到本机</span><a class="text-button" href="/">返回博客 ↗</a></div></header>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#ffffff"><title>文章编辑器 · 画布</title><link rel="stylesheet" href="/assets/site.css"><script defer src="/assets/editor.js"></script></head>
+<body class="editor-page"><header class="topbar editor-topbar"><a class="brand" href="/admin/canvas/" aria-label="返回阅读画布"><span class="brand-mark">画</span><span>画布<span class="brand-dot">.</span></span></a><div class="editor-top-actions"><span id="draft-status" class="draft-status">草稿自动保存到本机</span><a class="text-button" href="/admin/canvas/">阅读画布 ↗</a><a class="text-button" href="/admin/">管理台 ↗</a><a class="text-button" href="/">前台分析 ↗</a></div></header>
 <main class="editor-shell"><aside class="editor-sidebar"><div class="editor-sidebar-head"><div><span class="section-kicker">PUBLISHING</span><h1>文章</h1></div><button id="new-post" class="editor-new">＋ 新文章</button></div><label class="editor-select-label" for="post-picker">选择文章</label><select id="post-picker" class="editor-post-picker"><option value="">新建文章</option>${posts.map(p => `<option value="${p.id}">${String(p.title).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</option>`).join('')}</select><div class="editor-sidebar-note"><strong>本机草稿</strong><p>草稿仅保存在当前浏览器。发布需要管理员登录，文章会提交到 GitHub。</p></div><button id="logout" class="editor-logout" hidden>退出编辑</button></aside>
 <section class="editor-main"><div class="editor-title-row"><div><span class="section-kicker">MARKDOWN EDITOR</span><h2 id="editor-heading">新建文章</h2></div><div class="editor-actions"><button id="save-draft" class="editor-secondary">保存草稿</button><button id="publish" class="editor-primary">登录并发布</button></div></div>
 <form id="post-form" class="frontmatter-form" autocomplete="off"><label class="field-title">标题<input id="post-title" maxlength="180" required placeholder="文章标题"></label><div class="field-row"><label>文章路径<input id="post-slug" maxlength="80" required placeholder="my-new-post"></label><label>发布日期<input id="post-date" type="date" required></label></div><label>摘要<input id="post-summary" maxlength="400" required placeholder="用于画布卡片的一句话摘要"></label><label>标签<input id="post-tags" placeholder="用逗号分隔，例如：阅读, 设计" required></label></form>

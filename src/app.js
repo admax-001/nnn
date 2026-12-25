@@ -21,10 +21,10 @@
   let savedPositions = safeParse(localStorage.getItem(STORAGE.positions), {});
   let scale = 1, tx = 0, ty = 0, activeNode = null, mode = 0, activePointers = new Map(), pinchStart = null, drag = null, toastTimer;
   const modes = ['问答', '对照', '路径'];
-  const nodeById = new Map(data.nodes.map(node => [node.id, node]));
-  const postsById = new Map(data.posts.map(post => [post.id, post]));
-  const postNodes = data.nodes.filter(node => node.type === 'post');
-  const tagNodes = data.nodes.filter(node => node.type === 'tag');
+  let nodeById = new Map(data.nodes.map(node => [node.id, node]));
+  let postsById = new Map(data.posts.map(post => [post.id, post]));
+  let postNodes = data.nodes.filter(node => node.type === 'post');
+  let tagNodes = data.nodes.filter(node => node.type === 'tag');
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
   function safeParse(value, fallback) { try { return value ? JSON.parse(value) : fallback; } catch (_) { return fallback; } }
   function escapeHtml(value) { return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
@@ -44,7 +44,7 @@
         el.addEventListener('click', () => filterTag(node.label));
       } else {
         const isRead = read.includes(node.id.replace('post:', ''));
-        el.innerHTML = `<button class="node-open" aria-label="打开 ${escapeHtml(node.title)}"><span class="node-topline"><span class="node-kind">ARTICLE</span><span class="read-dot ${isRead ? 'is-read' : ''}" title="${isRead ? '已读' : '未读'}"></span></span><strong class="node-title">${escapeHtml(node.title)}</strong><span class="node-summary">${escapeHtml(node.summary)}</span><span class="node-foot"><time>${escapeHtml(node.date)}</time><span>${node.minutes} 分钟阅读</span></span></button>`;
+        el.innerHTML = `<button class="node-open" aria-label="打开 ${escapeHtml(node.title)}"><span class="node-topline"><span class="node-kind">文章</span><span class="read-dot ${isRead ? 'is-read' : ''}" title="${isRead ? '已读' : '未读'}"></span></span><strong class="node-title">${escapeHtml(node.title)}</strong><span class="node-summary">${escapeHtml(node.summary)}</span><span class="node-foot"><time>${escapeHtml(node.date)}</time><span>${node.minutes} 分钟阅读</span></span></button>`;
         el.querySelector('.node-open').addEventListener('click', () => openPost(node));
       }
       el.addEventListener('pointerdown', event => beginNodeDrag(event, node, el));
@@ -140,7 +140,7 @@
   function openPost(node) {
     activeNode = node.id; drawEdges(); markRead(node.id);
     const post = postsById.get(node.id.replace('post:', '')); if (!post) return;
-    detailContent.innerHTML = `<span class="section-kicker">${escapeHtml(post.date)} · ${post.minutes} 分钟阅读</span><h2>${escapeHtml(post.title)}</h2><p class="detail-summary">${escapeHtml(post.summary)}</p><div class="article-tags">${post.tags.map(t => `<button class="tag" data-detail-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('')}</div><a class="detail-read" href="${post.url}">阅读全文 <span>↗</span></a><div class="related-box"><span class="section-kicker">CONNECTED IDEAS</span><h3>相关主题</h3>${post.tags.map(t => `<button class="related-tag" data-detail-tag="${escapeHtml(t)}">✳ ${escapeHtml(t)} <span>查看关联文章 →</span></button>`).join('')}</div>`;
+    detailContent.innerHTML = `<span class="section-kicker">${escapeHtml(post.date)} · ${post.minutes} 分钟阅读</span><h2>${escapeHtml(post.title)}</h2><p class="detail-summary">${escapeHtml(post.summary)}</p><div class="article-tags">${post.tags.map(t => `<button class="tag" data-detail-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('')}</div><a class="detail-read" href="${post.url}">阅读全文 <span>↗</span></a><div class="related-box"><span class="section-kicker">关联主题</span><h3>相关主题</h3>${post.tags.map(t => `<button class="related-tag" data-detail-tag="${escapeHtml(t)}">✳ ${escapeHtml(t)} <span>查看关联文章 →</span></button>`).join('')}</div>`;
     detail.setAttribute('aria-hidden', 'false'); detail.classList.add('open');
     if (window.innerWidth < 700) { panelBackdrop.hidden = false; panelBackdrop.classList.add('visible'); }
     detailContent.querySelectorAll('[data-detail-tag]').forEach(button => button.addEventListener('click', () => { closeDetail(); filterTag(button.dataset.detailTag); }));
@@ -149,9 +149,14 @@
   function closeDetail() { detail.classList.remove('open'); detail.setAttribute('aria-hidden', 'true'); panelBackdrop.classList.remove('visible'); setTimeout(() => { if (!skillPanel.classList.contains('open')) panelBackdrop.hidden = true; }, 250); }
   function filterTag(tag) {
     document.querySelectorAll('.filter-chip').forEach(button => button.classList.toggle('active', button.dataset.tag === tag));
-    const search = document.getElementById('list-search'); search.value = '';
-    document.querySelectorAll('.post-list-card').forEach(card => { const post = data.posts.find(p => p.url === card.querySelector('.list-title').getAttribute('href')); card.hidden = tag !== 'all' && !post.tags.includes(tag); });
-    document.getElementById('all-posts').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
+    const search = document.getElementById('list-search'); if (search) search.value = '';
+    document.querySelectorAll('.post-list-card').forEach(card => {
+      const link = card.querySelector('.list-title');
+      const href = link ? link.getAttribute('href') : '';
+      const post = data.posts.find(p => p.url === href);
+      card.hidden = tag !== 'all' && (!post || !Array.isArray(post.tags) || !post.tags.includes(tag));
+    });
+    document.getElementById('all-posts')?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
     announce(tag === 'all' ? '显示所有文章' : `正在浏览「${tag}」主题`);
   }
   document.getElementById('tag-filters')?.addEventListener('click', event => { const button = event.target.closest('[data-tag]'); if (button) filterTag(button.dataset.tag); });
@@ -169,7 +174,12 @@
     document.querySelectorAll('[data-category]').forEach(b => b.classList.toggle('active', b === button));
     document.querySelectorAll('.skill-card').forEach(card => card.hidden = button.dataset.category !== '全部' && card.querySelector('em').textContent !== button.dataset.category);
   }));
-  document.querySelectorAll('[data-tag-go]').forEach(button => button.addEventListener('click', () => { closeDrawer(); filterTag(button.dataset.tagGo); }));
+  document.querySelector('.drawer-tags')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-tag-go]');
+    if (!button) return;
+    closeDrawer();
+    filterTag(button.dataset.tagGo);
+  });
 
   function setPrompt(value, focusEnd) { prompt.value = value; prompt.focus(); if (focusEnd) prompt.setSelectionRange(value.length, value.length); }
   function matchSlash() { const before = prompt.value.slice(0, prompt.selectionStart); const match = before.match(/(?:^|\s)\/([^\s]*)$/); if (match) { showSkills(); } }
@@ -239,11 +249,11 @@
   });
   function openReadingFlow() {
     const count = read.length;
-    detailContent.innerHTML = `<span class="section-kicker">YOUR READING FLOW</span><h2>阅读流</h2><p class="detail-summary">已读 ${count} 篇 · 进度保存在当前设备</p>${data.posts.map(post => `<div class="flow-item"><span class="flow-check ${read.includes(post.id) ? 'done' : ''}">${read.includes(post.id) ? '✓' : '○'}</span><a href="${post.url}">${escapeHtml(post.title)}</a><small>${escapeHtml(post.date)}</small></div>`).join('')}<button class="text-button clear-progress">清除本机阅读进度</button>`;
+    detailContent.innerHTML = `<span class="section-kicker">阅读进度</span><h2>阅读流</h2><p class="detail-summary">已读 ${count} 篇 · 进度保存在当前设备</p>${data.posts.map(post => `<div class="flow-item"><span class="flow-check ${read.includes(post.id) ? 'done' : ''}">${read.includes(post.id) ? '✓' : '○'}</span><a href="${post.url}">${escapeHtml(post.title)}</a><small>${escapeHtml(post.date)}</small></div>`).join('')}<button class="text-button clear-progress">清除本机阅读进度</button>`;
     detail.classList.add('open'); detail.setAttribute('aria-hidden', 'false'); detailContent.querySelector('.clear-progress').addEventListener('click', () => { read = []; save(STORAGE.read, read); renderNodes(); closeDetail(); announce('阅读进度已清除'); });
   }
   function showAbout() {
-    detailContent.innerHTML = `<span class="section-kicker">A QUIET PLACE TO THINK</span><h2>欢迎来到 Canvas。</h2><p class="detail-summary">这是一张属于阅读的画布。文章是节点，共同主题是连接。无需账户，阅读进度与画布位置都只保存在你的设备上。</p><div class="about-shortcuts"><p><kbd>拖动</kbd> 空白处平移画布</p><p><kbd>滚轮</kbd> 以指针为中心缩放</p><p><kbd>/</kbd> 打开阅读技能</p><p><kbd>@</kbd> 引用一篇文章</p></div>`;
+    detailContent.innerHTML = `<span class="section-kicker">安静思考的空间</span><h2>欢迎来到画布。</h2><p class="detail-summary">这是一张属于阅读的画布。文章是节点，共同主题是连接。无需账户，阅读进度与画布位置都只保存在你的设备上。</p><div class="about-shortcuts"><p><kbd>拖动</kbd> 空白处平移画布</p><p><kbd>滚轮</kbd> 以指针为中心缩放</p><p><kbd>/</kbd> 打开阅读技能</p><p><kbd>@</kbd> 引用一篇文章</p></div>`;
     detail.classList.add('open'); detail.setAttribute('aria-hidden', 'false');
   }
   function dismissOnboarding() { document.getElementById('onboarding').hidden = true; try { localStorage.setItem(STORAGE.intro, 'dismissed'); } catch (_) {} }
@@ -253,6 +263,79 @@
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); searchPanel(); }
   });
   window.addEventListener('resize', () => { drawEdges(); if (window.innerWidth > 700) panelBackdrop.hidden = true; });
+  function applyLiveCanvasData(nextData) {
+    if (!nextData || !Array.isArray(nextData.posts) || !Array.isArray(nextData.nodes) || !Array.isArray(nextData.edges)) return;
+    const normalizedPosts = nextData.posts.map(post => {
+      const id = String(post.id || post.slug || '');
+      const url = post.url || `/blog/${encodeURIComponent(id)}/`;
+      return {
+        ...post,
+        id,
+        slug: post.slug || id,
+        date: String(post.date || '').slice(0, 10),
+        tags: Array.isArray(post.tags) ? post.tags : [],
+        minutes: Math.max(1, Number(post.minutes || 1)),
+        url,
+      };
+    });
+    const normalizedNodes = nextData.nodes.map(node => ({
+      ...node,
+      date: node.date ? String(node.date).slice(0, 10) : '',
+      tags: Array.isArray(node.tags) ? node.tags : [],
+      minutes: node.type === 'post' ? Math.max(1, Number(node.minutes || 1)) : node.minutes,
+    }));
+
+    data.posts = normalizedPosts;
+    data.nodes = normalizedNodes;
+    data.edges = nextData.edges.map(edge => ({ ...edge }));
+
+    nodeById = new Map(data.nodes.map(node => [node.id, node]));
+    postsById = new Map(data.posts.map(post => [post.id, post]));
+    postNodes = data.nodes.filter(node => node.type === 'post');
+    tagNodes = data.nodes.filter(node => node.type === 'tag');
+    if (activeNode && !nodeById.has(activeNode)) activeNode = null;
+
+    const tagList = [...new Set(data.posts.flatMap(p => p.tags))];
+
+    const nodeCountEl = document.getElementById('node-count');
+    if (nodeCountEl) nodeCountEl.textContent = `${data.posts.length} 篇文章 · ${tagList.length} 个主题`;
+
+    const allPostsCount = document.querySelector('#all-posts .list-heading h2 span');
+    if (allPostsCount) allPostsCount.textContent = String(data.posts.length);
+
+    const tagFilters = document.getElementById('tag-filters');
+    if (tagFilters) {
+      tagFilters.innerHTML = `<button class="filter-chip active" data-tag="all">全部</button>` +
+        tagList.map(t => `<button class="filter-chip" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('');
+    }
+
+    const postList = document.getElementById('post-list');
+    if (postList) {
+      if (!data.posts.length) {
+        postList.innerHTML = '<div class="post-list-card"><p>暂无已发布文章。</p></div>';
+      } else {
+        postList.innerHTML = data.posts.map(p => {
+          const isRead = read.includes(p.id);
+          const safeUrl = String(p.url || '').startsWith('/') ? p.url : `/blog/${encodeURIComponent(p.id)}/`;
+          return `<article class="post-list-card"><a class="list-title${isRead ? ' is-read-link' : ''}" href="${escapeHtml(safeUrl)}">${escapeHtml(p.title)}</a><p>${escapeHtml(p.summary || '')}</p><div class="list-meta"><time>${escapeHtml(p.date)}</time><span>${p.minutes} 分钟</span>${p.tags.map(t => `<a class="tag" href="/#tag=${encodeURIComponent(t)}">${escapeHtml(t)}</a>`).join('')}</div></article>`;
+        }).join('');
+      }
+    }
+
+    const drawerTags = document.querySelector('.drawer-tags');
+    if (drawerTags) {
+      drawerTags.innerHTML = tagList.map(t => {
+        const count = data.posts.filter(p => p.tags.includes(t)).length;
+        return `<button data-tag-go="${escapeHtml(t)}">${escapeHtml(t)}<span>${count}</span></button>`;
+      }).join('');
+    }
+
+    renderNodes();
+    requestAnimationFrame(fitCanvas);
+  }
+
+  window.__canvasApplyData = applyLiveCanvasData;
+
   renderNodes();
   document.querySelectorAll('.post-list-card').forEach(card => { const link = card.querySelector('.list-title'); if (read.includes(link.href.split('/').filter(Boolean).pop())) link.classList.add('is-read-link'); });
   requestAnimationFrame(fitCanvas);

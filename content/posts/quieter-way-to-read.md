@@ -1,22 +1,23 @@
 ---
-title: A quieter way to read the web
+slug: a-quieter-way-to-read-the-web
+title: 更安静地阅读网页
 date: 2026-11-25
-tags: [Reading, Design]
-summary: What changes when a reading space feels less like a feed and more like a place to think?
+tags: [阅读, 设计]
+summary: 当一个阅读空间不再像信息流，而是像可以停下来思考的地方，会发生什么变化？
 ---
 
-Most reading interfaces are designed to keep you moving. The next headline is always in view, the page is full of counters, and every pause is treated as an opportunity to recommend something else.
+大多数阅读界面的设计都在催你不断往下滑动：下一条标题永远停留在视线边缘，页面摆满各种计数，每一次停顿都被当作继续推荐的时机。
 
-A quieter reading space makes a different promise: you can stay with one idea long enough to understand it. That starts with giving the page room to breathe, then making the relationships between ideas visible without demanding attention.
+更安静的阅读空间会给出另一种承诺：你可以和同一个想法待得足够久，直到真正理解它。这从给页面留出呼吸的空间开始，然后让想法之间的关系自然显现，而不是强行争夺注意力。
 
-## Space is part of the interface
+## 留白也是界面的一部分
 
-A canvas is useful not because it is infinite, but because it lets us choose our own distance. Related notes can sit near one another. A half-formed thought can remain at the edge until it is ready to be revisited.
+画布之所以有用，不是因为它无限大，而是因为它允许我们自己决定距离。相关的笔记可以摆在一起，尚未成形的念头可以先留在边缘，等以后再回头看。
 
-The important detail is that the reader stays in control. Movement should feel direct, connections should have a reason to exist, and the page should still work when every enhancement is turned off.
+最关键的细节在于阅读者始终掌握主导权：移动应该直接顺手，连接应该有清晰的理由，即使关掉所有增强效果，页面本身也依然清晰可读。
 
-## A small practical test
+## 一个小实验
 
-Try reading one article without switching tabs. Write down the question it raises, then find another article that answers or complicates it. The path between the two is more memorable than either title by itself.
+试着不切换标签页读完一篇文章，记下它引发的问题，再去寻找另一篇回应或复杂化这个问题的文章。两篇文章之间的那条路径，往往比任何单独的标题都更让人印象深刻。
 
-That is the kind of browsing this little blog is trying to make easier: slower, more connected, and still entirely yours.
+这正是这个小博客想让浏览变得更轻松的方式：慢一点、更有连接，而且始终属于你自己。

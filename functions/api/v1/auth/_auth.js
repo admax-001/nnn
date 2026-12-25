@@ -29,7 +29,14 @@ export function error(code, message, status, data = null, headers = {}) {
 export function sameOrigin(request) {
   const origin = request.headers.get('Origin');
   if (!origin) return request.headers.get('Sec-Fetch-Site') === 'same-origin';
-  try { return new URL(origin).origin === new URL(request.url).origin; } catch (_) { return false; }
+  try {
+    const parsedOrigin = new URL(origin);
+    const parsedUrl = new URL(request.url);
+    if (parsedOrigin.origin === parsedUrl.origin) return true;
+    const forwardedHost = String(request.headers.get('X-Forwarded-Host') || request.headers.get('Host') || '').split(',')[0].trim();
+    if (forwardedHost && parsedOrigin.host === forwardedHost) return true;
+    return false;
+  } catch (_) { return false; }
 }
 
 export function requireDb(env) {
@@ -83,8 +90,16 @@ export async function verifyPassword(password, encoded) {
   } catch (_) { return false; }
 }
 
-function secureCookie(request) {
-  return new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+function isHttpsRequest(request) {
+  const proto = String(request.headers.get('X-Forwarded-Proto') || '').split(',')[0].trim();
+  if (proto === 'https') return true;
+  try { return new URL(request.url).protocol === 'https:'; } catch (_) { return false; }
+}
+
+function cookieAttributes(request, maxAge) {
+  const https = isHttpsRequest(request);
+  const sameSite = https ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax';
+  return `Path=/api/v1; Max-Age=${maxAge}; HttpOnly; ${sameSite}`;
 }
 
 export async function createSessionCookie(env, request, user) {
@@ -95,11 +110,11 @@ export async function createSessionCookie(env, request, user) {
   const nonce = base64url(crypto.getRandomValues(new Uint8Array(18)));
   const payload = `${user.id}.${expires}.${nonce}`;
   const signature = base64url(await hmac(env.ADMIN_SESSION_SECRET, payload));
-  return `${COOKIE_NAME}=${payload}.${signature}; Path=/api/v1/auth; Max-Age=${SESSION_SECONDS}; HttpOnly; SameSite=Strict${secureCookie(request)}`;
+  return `${COOKIE_NAME}=${payload}.${signature}; ${cookieAttributes(request, SESSION_SECONDS)}`;
 }
 
 export function clearSessionCookie(request) {
-  return `${COOKIE_NAME}=; Path=/api/v1/auth; Max-Age=0; HttpOnly; SameSite=Strict${secureCookie(request)}`;
+  return `${COOKIE_NAME}=; ${cookieAttributes(request, 0)}`;
 }
 
 function getCookie(request) {

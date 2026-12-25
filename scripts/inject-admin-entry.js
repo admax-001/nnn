@@ -3,17 +3,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'dist');
-const homePath = path.join(out, 'index.html');
+const homePath = path.join(out, 'admin', 'canvas', 'index.html');
 const cssPath = path.join(out, 'assets', 'site.css');
-if (!fs.existsSync(homePath)) throw new Error('dist/index.html missing; run the site builder first.');
+if (!fs.existsSync(homePath)) throw new Error('dist/admin/canvas/index.html missing; run the site builder first.');
 let html = fs.readFileSync(homePath, 'utf8');
 if (!html.includes('href="/admin/"')) {
   const topActions = '<div class="top-actions">';
-  if (!html.includes(topActions)) throw new Error('Could not find home page navigation for the admin entry.');
-  html = html.replace(topActions, `${topActions}<a class="admin-entry" href="/admin/">后台管理</a>`);
+  if (!html.includes(topActions)) throw new Error('Could not find canvas navigation for the admin entry.');
+  html = html.replace(topActions, `${topActions}<a class="admin-entry" href="/">← 前台分析</a><a class="admin-entry" href="/admin/">返回管理台</a>`);
   const drawerAnchor = '<div class="drawer-label">主题';
   if (html.includes(drawerAnchor)) {
-    html = html.replace(drawerAnchor, '<a class="drawer-admin-entry" href="/admin/"><span>▦</span> 后台管理 <span aria-hidden="true">↗</span></a>' + drawerAnchor);
+    html = html.replace(drawerAnchor, '<a class="drawer-admin-entry" href="/admin/"><span>▦</span> 返回管理台 <span aria-hidden="true">↗</span></a>' + drawerAnchor);
   }
   fs.writeFileSync(homePath, html);
 }

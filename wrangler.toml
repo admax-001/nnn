@@ -1,12 +1,14 @@
-name: "nnn-canvas-blog"
-main: "src/index.js"
-compatibility_date" "2026-12-05"
-workers_dev = true
+# Cloudflare Pages configuration.
+# Note: Configure the D1 database binding named `DB` and all Secrets
+# in Cloudflare Pages > Settings > Functions / Variables and Secrets,
+# then trigger a new deployment for changes to take effect.
+name = "nnn-canvas-blog"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = "./dist"
 
+# Reference binding metadata for local Wrangler commands only.
+# In Cloudflare Pages Dashboard, bind `DB` separately for Production and Preview.
 [[d1_databases]]
 binding = "DB"
 database_name = "nnn"
 database_id = "949a7392-5c06-48b9-9be6-4c2c17ec3f8c"
-# Pages Functions live in the repository-root functions/ directory.
-# Configure the D1 binding named DB in Cloudflare Pages > Settings > Functions > D1 database bindings.
-# Secrets (ADMIN_SESSION_SECRET, ADMIN_BOOTSTRAP_TOKEN, etc.) belong in Pages > Settings > Variables and Secrets.

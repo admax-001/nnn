@@ -1,16 +1,17 @@
 ---
-title: Make room for a useful question
+slug: make-room-for-a-useful-question
+title: 为一个好问题留出空间
 date: 2026-11-18
-tags: [Research, Reading]
-summary: Better research often begins by making the question smaller, clearer, and easier to follow.
+tags: [研究, 阅读]
+summary: 更好的研究，往往从把问题变得更小、更清晰、更容易追踪开始。
 ---
 
-A broad topic can be exciting and still be difficult to explore. “How does design affect attention?” contains a whole field of questions. A smaller question gives you somewhere to begin.
+宽泛的主题听起来让人兴奋，但往往很难真正开始。“设计如何影响注意力？”里藏着一整片研究领域，而一个更小的问题才能给你落脚点。
 
-For example: which interface details help a reader return to a long article after an interruption? That version suggests what to observe, what to compare, and what evidence might change your mind.
+比如：哪些界面细节能帮助读者在被打断后，更容易回到一篇长文章里？这样的提问能直接提示你该观察什么、比较什么，以及什么样的证据会改变你的判断。
 
-## Follow the edges
+## 沿着边缘继续追问
 
-As you read, notice the places where an author makes an assumption. Those edges often lead to the next useful source. Search for a disagreement, a missing case, or a method that measures the same thing differently.
+阅读时，可以特别留意作者在哪里做了默认假设。这些边界往往通向下一个有价值的线索：去寻找不同的意见、被忽略的边界情况，或者用另一种方法衡量同一件事的资料。
 
-Research is not a straight line from query to answer. It is a sequence of better questions, each one shaped by what you have just learned.
+研究从来不是从问题到答案的一条直线，而是一连串变得更好的问题，每一步都由你刚刚学到的东西塑造。

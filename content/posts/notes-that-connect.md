@@ -1,20 +1,21 @@
 ---
-title: Notes that connect, not accumulate
+slug: notes-that-connect-not-accumulate
+title: 让笔记彼此连接，而不是越堆越多
 date: 2026-11-22
-tags: [Notes, Knowledge]
-summary: A lightweight approach to turning saved links into ideas you can actually find again.
+tags: [笔记, 知识]
+summary: 一种轻量的方法，把收藏下来的链接变成以后真正找得到的想法。
 ---
 
-A folder full of saved links can look like a library while behaving like a drawer. The difference is not the number of items; it is whether there is a path back to the thought that made each item worth saving.
+一个装满收藏链接的文件夹看起来像图书馆，用起来却像杂物抽屉。两者的区别不在于数量多少，而在于你能不能顺着一条路径回到当初为什么想保存它。
 
-One useful habit is to attach a sentence to every saved article. Not a summary for its own sake, but a note about why it matters: what it changed, what it disagrees with, or what question it leaves open.
+一个很实用的习惯是：给每篇收藏的文章补上一句话。不是为了写摘要而写摘要，而是记下它为什么对你重要——它改变了什么认知、反驳了什么观点，或者留下了什么还没解开的问题。
 
-## Build small bridges
+## 搭建小巧的桥梁
 
-Tags are good signposts, but they are broad by design. A direct connection between two pieces of writing can be more precise: one article introduces a concept, another gives it a counterexample, and a third suggests what to try next.
+标签是不错的路标，但天然偏宽泛。两篇文章之间的直接连接往往更精准：一篇提出概念，另一篇提供反例，第三篇建议下一步怎么尝试。
 
-You do not need a complicated system to make those bridges. A few useful labels and honest notes are often enough.
+你不需要复杂的系统来搭这些桥。几个好用的标签，加上真诚的随手笔记，通常就已经足够。
 
-## Return with a question
+## 带着问题回来
 
-When you revisit an old note, bring a question with you. Search becomes more helpful when it starts from an intention rather than a keyword. Over time, the answers you collect begin to form a map of your own interests.
+当你重新打开一条旧笔记时，试着带上一个问题。当搜索从“意图”而不是“关键词”出发时，它会变得更有帮助。时间久了，你收集的答案就会慢慢拼出一张属于自己的兴趣地图。

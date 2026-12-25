@@ -15,12 +15,17 @@
     .then(({ response, payload }) => {
       if (!response.ok || payload?.code !== 0 || !payload.data) return;
       const post = payload.data;
-      const title = document.querySelector('h1');
+      const title = document.querySelector('.article-main h1, .article-body h1, h1');
       if (title) title.textContent = post.title;
-      const summary = document.querySelector('.article-body > p');
+      const summary = document.querySelector('.article-deck, .article-body > p');
       if (summary) summary.textContent = post.summary || '';
-      const dateMeta = document.querySelector('.article-body > .section-kicker');
-      if (dateMeta) dateMeta.textContent = `${post.date || ''}${post.minutes ? ` · ${post.minutes} 分钟阅读` : ''}`;
+      const dateMeta = document.querySelector('.article-meta, .article-body > .section-kicker');
+      if (dateMeta) {
+        const parts = [];
+        if (post.date) parts.push(esc(String(post.date).slice(0, 10)));
+        if (post.minutes) parts.push(`${Number(post.minutes)} 分钟阅读`);
+        dateMeta.innerHTML = parts.join(' <span>·</span> ');
+      }
       const tagsHost = document.querySelector('.article-tags');
       if (tagsHost) {
         tagsHost.replaceChildren();
@@ -32,15 +37,15 @@
           tagsHost.append(link);
         }
       }
-      const body = document.querySelector('.article-body article');
+      const body = document.querySelector('.article-main article.prose, .article-body article, article.prose');
       if (body && typeof post.markdown === 'string') {
         if (markdown) body.innerHTML = markdown(post.markdown);
         else body.textContent = post.markdown;
         body.classList.add('markdown-body');
       }
-      if (typeof post.title === 'string') document.title = `${post.title} · Canvas`;
+      if (typeof post.title === 'string') document.title = `${post.title} · 画布`;
       if (typeof post.summary === 'string') document.querySelector('meta[name="description"]')?.setAttribute('content', post.summary);
-      document.querySelector('.article-body')?.classList.add('dynamic-content-loaded');
+      document.querySelector('.article-main, .article-body')?.classList.add('dynamic-content-loaded');
     })
     .catch(() => {});
 })();

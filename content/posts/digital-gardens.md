@@ -1,16 +1,17 @@
 ---
-title: A field guide to digital gardens
+slug: a-field-guide-to-digital-gardens
+title: 数字花园漫游指南
 date: 2026-11-12
-tags: [Knowledge, Design]
-summary: Digital gardens make unfinished thinking visible and let ideas grow through revisiting.
+tags: [知识, 设计]
+summary: 数字花园让尚未完成的思考被看见，也让想法在反复回看中慢慢生长。
 ---
 
-A digital garden is less like a shelf of finished books and more like a walk through a changing landscape. Some paths are well maintained; others end at a note that is still becoming.
+数字花园不太像摆满成品书的书架，更像穿过一片不断变化的风景。有些小径已经修整得很平整，另一些则通往一段仍在生长的笔记。
 
-This openness can make a garden feel personal without making it private by default. Readers can see how ideas relate, where a thought came from, and which questions remain unresolved.
+这种开放感让花园显得很个人，却不需要默认封闭。读者能看到想法之间如何关联、一个念头从哪里长出来，以及哪些问题还没有定论。
 
-## Let structure stay gentle
+## 让结构保持轻盈
 
-A good garden offers orientation without forcing a single route. A simple index, a handful of themes, and visible links between notes can be enough. The structure should help people wander, not turn wandering into a task.
+好的花园会提供方向，却不会强迫所有人走同一条路线。清晰的索引、少量主题、以及笔记之间看得见的链接就足够了。结构应该帮助人们漫游，而不是把漫游变成任务。
 
-The best measure is whether you want to return. If the space makes it easy to pick up an old thread and add one more thought, it is doing its job.
+最好的衡量标准，是你自己还愿不愿意回来。如果这个空间能让你轻松地捡起旧线索，再添上一个新想法，它就已经做好了自己的工作。

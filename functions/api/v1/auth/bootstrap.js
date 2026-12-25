@@ -6,13 +6,18 @@ import { compareSecret, createSessionCookie, error, hashPassword, json, methodNo
 export async function onRequest({ request, env }) {
   if (request.method !== 'POST') return methodNotAllowed('POST');
   if (!sameOrigin(request)) return error(ERROR_CODES.FORBIDDEN, '只允许本站同源请求。', 403);
-  if (!env?.ADMIN_BOOTSTRAP_TOKEN || !env?.ADMIN_SESSION_SECRET || env.ADMIN_SESSION_SECRET.length < 32) {
+  const hasSecret = typeof env?.ADMIN_SESSION_SECRET === 'string' && env.ADMIN_SESSION_SECRET.length >= 32;
+  const hasBootstrapToken = typeof env?.ADMIN_BOOTSTRAP_TOKEN === 'string' && env.ADMIN_BOOTSTRAP_TOKEN.length > 0;
+  const allowFirstRun = env?.ALLOW_FIRST_RUN_SETUP === 'true' && !hasBootstrapToken;
+  if (!hasSecret || (!hasBootstrapToken && !allowFirstRun)) {
     return error(ERROR_CODES.SERVER_ERROR, '管理员初始化尚未配置必要的服务端密钥。', 503);
   }
-  const bearer = request.headers.get('Authorization') || '';
-  const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
-  if (!await compareSecret(token, env.ADMIN_BOOTSTRAP_TOKEN)) {
-    return error(ERROR_CODES.FORBIDDEN, '初始化授权无效。', 403);
+  if (hasBootstrapToken) {
+    const bearer = request.headers.get('Authorization') || '';
+    const token = bearer.startsWith('Bearer ') ? bearer.slice(7) : '';
+    if (!await compareSecret(token, env.ADMIN_BOOTSTRAP_TOKEN)) {
+      return error(ERROR_CODES.FORBIDDEN, '初始化授权无效。', 403);
+    }
   }
 
   let body;
