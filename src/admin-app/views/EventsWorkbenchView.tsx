@@ -1,15 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import DOMPurify from 'dompurify';
 import {
+  Bold,
   Check,
+  Code,
   Columns3,
+  Heading2,
+  Image as ImageIcon,
+  Italic,
+  Link2,
+  List,
   Maximize2,
   Minimize2,
   Plus,
+  Quote,
   Save,
   Trash2,
 } from 'lucide-react';
 import { apiFetch } from '../api';
+import { renderMarkdownSafe } from '../markdown';
 
 const SECTION_DEFS = [
   { key: 'official_policy', label: '一、官方政策', spec: false },
@@ -45,8 +53,18 @@ export function EventsWorkbenchView() {
   const [tlStage, setTlStage] = useState('');
   const [tlKind, setTlKind] = useState<'occurred' | 'published' | 'media_reported' | 'official_response' | 'unknown'>('published');
   const [tlTime, setTlTime] = useState('');
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const dragRef = useRef<'left' | 'right' | null>(null);
+  const editorPanelRef = useRef<HTMLDivElement>(null);
+  const mdTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const focusMarkdownEditor = () => {
+    requestAnimationFrame(() => {
+      editorPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      mdTextareaRef.current?.focus();
+    });
+  };
 
   const loadList = async () => {
     const res = await apiFetch<{ items: any[] }>(`/api/v1/admin/events`);
@@ -102,39 +120,77 @@ export function EventsWorkbenchView() {
     };
   }, []);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
+  const handleCreate = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setFeedback(null);
+    const titleToUse = newTitle.trim() || `未命名事件 ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
+    if (titleToUse.length < 2) {
+      setFeedback({ ok: false, text: '事件标题至少需要 2 个字符。' });
+      return;
+    }
     setCreating(true);
     const res = await apiFetch<any>('/api/v1/events', {
       method: 'POST',
       body: JSON.stringify({
-        title: newTitle.trim(),
+        title: titleToUse,
         summary: '待补充事件摘要',
         lifecycleStatus: 'draft',
         truthStatus: '持续发展中',
       }),
     });
     setCreating(false);
-    if (res.success && res.data?.id) {
+    const createdId = Number(res.data?.id || res.data?.event?.id || 0);
+    if (res.success && createdId > 0) {
       setNewTitle('');
+      setCenterMode('overview');
       await loadList();
-      setSelectedId(res.data.id);
+      setSelectedId(createdId);
+      setFeedback({ ok: true, text: '已新建事件并打开在线 Markdown 编辑器。' });
+      focusMarkdownEditor();
+    } else {
+      setFeedback({ ok: false, text: res.error?.message || '新建事件失败，请检查登录状态或权限。' });
     }
+  };
+
+  const insertMarkdown = (prefix: string, suffix = '', placeholder = '') => {
+    const el = mdTextareaRef.current;
+    const current = centerMode === 'overview' ? overviewMd : (sectionDrafts[centerMode]?.contentMd || '');
+    const start = el?.selectionStart ?? current.length;
+    const end = el?.selectionEnd ?? start;
+    const selected = current.slice(start, end) || placeholder;
+    const next = current.slice(0, start) + prefix + selected + suffix + current.slice(end);
+    if (centerMode === 'overview') {
+      setOverviewMd(next);
+    } else {
+      setSectionDrafts(prev => ({
+        ...prev,
+        [centerMode]: {
+          contentMd: next,
+          evidenceGapNote: prev[centerMode]?.evidenceGapNote || '',
+        },
+      }));
+    }
+    requestAnimationFrame(() => {
+      el?.focus();
+      const cursor = start + prefix.length + selected.length;
+      el?.setSelectionRange(cursor, cursor);
+    });
   };
 
   const handleSave = async () => {
     if (!selectedId) return;
     setSaveState('saving');
+    setFeedback(null);
+    let res;
     if (centerMode === 'overview') {
-      await apiFetch(`/api/v1/events/${selectedId}`, {
+      res = await apiFetch(`/api/v1/events/${selectedId}`, {
         method: 'PATCH',
         body: JSON.stringify({ title, summary, overviewMd, lifecycleStatus, truthStatus }),
       });
-      await loadList();
+      if (res.success) await loadList();
     } else {
       const draft = sectionDrafts[centerMode] || { contentMd: '', evidenceGapNote: '' };
-      await apiFetch(`/api/v1/analysis/events/${selectedId}/sections/${centerMode}`, {
+      res = await apiFetch(`/api/v1/analysis/events/${selectedId}/sections/${centerMode}`, {
         method: 'PUT',
         body: JSON.stringify({
           contentMd: draft.contentMd,
@@ -142,9 +198,15 @@ export function EventsWorkbenchView() {
         }),
       });
     }
-    setSaveState('saved');
-    setTimeout(() => setSaveState('idle'), 1800);
-    await loadDetail(selectedId);
+    if (res.success) {
+      setSaveState('saved');
+      setFeedback({ ok: true, text: '内容已保存。' });
+      setTimeout(() => setSaveState('idle'), 1800);
+      await loadDetail(selectedId);
+    } else {
+      setSaveState('idle');
+      setFeedback({ ok: false, text: res.error?.message || '保存失败，请检查权限或登录状态。' });
+    }
   };
 
   const handleDelete = async (id: number) => {
@@ -178,9 +240,8 @@ export function EventsWorkbenchView() {
     !search.trim() || String(e.title).toLowerCase().includes(search.toLowerCase())
   );
 
-  const previewHtml = DOMPurify.sanitize(
-    (centerMode === 'overview' ? overviewMd : sectionDrafts[centerMode]?.contentMd || '')
-      .replace(/\n/g, '<br/>')
+  const previewHtml = renderMarkdownSafe(
+    centerMode === 'overview' ? overviewMd : sectionDrafts[centerMode]?.contentMd || ''
   );
 
   return (
@@ -229,6 +290,12 @@ export function EventsWorkbenchView() {
         </div>
       </div>
 
+      {feedback && (
+        <p className={`rounded-lg px-3 py-2 text-xs ${feedback.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+          {feedback.text}
+        </p>
+      )}
+
       {/* 三栏容器 */}
       <div className={`flex flex-col lg:flex-row gap-0 admin-card rounded-xl overflow-hidden ${fullscreen ? 'flex-1 min-h-0' : 'min-h-[600px]'}`}>
         {/* 左栏：事件列表 + 资料 + 时间轴 */}
@@ -248,8 +315,9 @@ export function EventsWorkbenchView() {
               <button
                 type="submit"
                 disabled={creating}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#F52F4F] text-white"
-                aria-label="创建事件"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F52F4F] text-white disabled:opacity-60"
+                aria-label="创建事件并打开 Markdown 编辑器"
+                title="创建事件并打开 Markdown 编辑器"
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -345,10 +413,19 @@ export function EventsWorkbenchView() {
         )}
 
         {/* 中栏：Markdown 与 三+一分析独立编辑器 */}
-        <div className="flex-1 min-w-0 flex flex-col p-4 space-y-3 overflow-y-auto">
+        <div ref={editorPanelRef} className="flex-1 min-w-0 flex flex-col p-4 space-y-3 overflow-y-auto">
           {!selectedId ? (
-            <div className="flex flex-1 items-center justify-center text-sm text-[var(--adm-muted)]">
-              请在左侧选择一条事件，或新建事件进入三栏工作台
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center text-sm text-[var(--adm-muted)]">
+              <p>请在左侧选择一条事件，或点击下方按钮新建并进入在线 Markdown 编辑器</p>
+              <button
+                type="button"
+                onClick={() => handleCreate()}
+                disabled={creating}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F52F4F] px-4 text-xs font-semibold text-white hover:bg-[#DE2342] disabled:opacity-60"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{creating ? '创建中…' : '新建事件并开始 Markdown 编辑'}</span>
+              </button>
             </div>
           ) : (
             <>
@@ -380,6 +457,33 @@ export function EventsWorkbenchView() {
                 ))}
               </div>
 
+              <div className="flex flex-wrap items-center gap-1">
+                <button type="button" onClick={() => insertMarkdown('\n## ', '', '小标题')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="二级标题">
+                  <Heading2 className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => insertMarkdown('**', '**', '加粗文字')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="加粗">
+                  <Bold className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => insertMarkdown('*', '*', '斜体文字')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="斜体">
+                  <Italic className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => insertMarkdown('\n> ', '', '引用内容')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="引用">
+                  <Quote className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => insertMarkdown('\n- ', '', '列表项')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="列表">
+                  <List className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => insertMarkdown('[', '](https://)', '链接文字')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="链接">
+                  <Link2 className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => insertMarkdown('![', '](https://)', '图片说明')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="图片">
+                  <ImageIcon className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => insertMarkdown('\n```\n', '\n```\n', '代码内容')} className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--adm-border)] hover:bg-black/5" aria-label="代码块">
+                  <Code className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
               {centerMode === 'overview' ? (
                 <div className="space-y-3 flex-1 flex flex-col">
                   <input
@@ -397,6 +501,7 @@ export function EventsWorkbenchView() {
                     className="h-9 w-full rounded-lg border border-[var(--adm-border)] bg-transparent px-3 text-xs"
                   />
                   <textarea
+                    ref={mdTextareaRef}
                     value={overviewMd}
                     onChange={e => setOverviewMd(e.target.value)}
                     placeholder="使用 Markdown 编写事件经过、已知事实与争议点…"
@@ -411,6 +516,7 @@ export function EventsWorkbenchView() {
                     </div>
                   )}
                   <textarea
+                    ref={mdTextareaRef}
                     value={sectionDrafts[centerMode]?.contentMd || ''}
                     onChange={e =>
                       setSectionDrafts(prev => ({

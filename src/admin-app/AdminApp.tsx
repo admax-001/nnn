@@ -7,11 +7,14 @@ import {
   LayoutDashboard,
   LogOut,
   Moon,
+  PanelLeft,
+  PanelLeftClose,
   Settings,
   ShieldCheck,
   Sparkles,
   Sun,
   Users,
+  X,
 } from 'lucide-react';
 import type { AuthUserDTO } from '@/shared/types';
 import { apiFetch, setAuthToken } from './api';
@@ -47,6 +50,8 @@ export function AdminApp() {
   const [user, setUser] = useState<AuthUserDTO | null>(null);
   const [nav, setNav] = useState<NavKey>('dashboard');
   const [dark, setDark] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
 
   // Login / Bootstrap form
   const [username, setUsername] = useState('');
@@ -62,6 +67,9 @@ export function AdminApp() {
     if (res.success && res.data) {
       setNeedsSetup(res.data.needsSetup);
       setUser(res.data.user);
+      setAuthError('');
+    } else if (res.error?.message) {
+      setAuthError(res.error.message);
     }
     setChecking(false);
   };
@@ -175,63 +183,141 @@ export function AdminApp() {
   }
 
   const currentItem = NAV_ITEMS.find(n => n.key === nav);
+  const handleSelectNav = (key: NavKey) => {
+    setNav(key);
+    setMobileDrawerOpen(false);
+  };
 
   return (
     <div className={`admin-shell flex ${dark ? 'admin-dark' : ''}`}>
-      {/* Sidebar */}
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-[var(--adm-border)] bg-[var(--adm-card)] md:flex">
-        <div className="flex h-14 items-center gap-2.5 border-b border-[var(--adm-border)] px-4">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F52F4F] text-sm font-bold text-white">
-            花
-          </span>
-          <span className="font-bold">花生管理后台</span>
-        </div>
+      {/* Desktop Sidebar */}
+      {desktopSidebarOpen && (
+        <aside className="hidden w-56 shrink-0 flex-col border-r border-[var(--adm-border)] bg-[var(--adm-card)] md:flex">
+          <div className="flex h-14 items-center gap-2.5 border-b border-[var(--adm-border)] px-4">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F52F4F] text-sm font-bold text-white">
+              花
+            </span>
+            <span className="font-bold">花生管理后台</span>
+          </div>
 
-        <nav className="flex-1 space-y-0.5 p-2.5">
-          {NAV_ITEMS.map(item => {
-            const Icon = item.icon;
-            const active = nav === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setNav(item.key)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
-                  active ? 'bg-[#FFF1F3] text-[#F52F4F]' : 'text-[var(--adm-muted)] hover:bg-black/5'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+          <nav className="flex-1 space-y-0.5 p-2.5">
+            {NAV_ITEMS.map(item => {
+              const Icon = item.icon;
+              const active = nav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleSelectNav(item.key)}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
+                    active ? 'bg-[#FFF1F3] text-[#F52F4F]' : 'text-[var(--adm-muted)] hover:bg-black/5'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="border-t border-[var(--adm-border)] p-3 text-xs">
-          <p className="truncate font-semibold">{user.displayName}</p>
-          <p className="truncate text-[var(--adm-muted)]">{user.roles.join(', ')}</p>
-        </div>
-      </aside>
+          <div className="border-t border-[var(--adm-border)] p-3 text-xs">
+            <p className="truncate font-semibold">{user.displayName}</p>
+            <p className="truncate text-[var(--adm-muted)]">{user.roles.join(', ')}</p>
+          </div>
+        </aside>
+      )}
+
+      {/* Mobile Slide-out Sidebar Drawer */}
+      <div
+        className={`fixed inset-0 z-50 md:hidden transition-opacity duration-200 ${
+          mobileDrawerOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+        aria-hidden={!mobileDrawerOpen}
+      >
+        <div
+          className="absolute inset-0 bg-black/40"
+          onClick={() => setMobileDrawerOpen(false)}
+        />
+        <aside
+          className={`relative flex h-full w-64 max-w-[82vw] flex-col border-r border-[var(--adm-border)] bg-[var(--adm-card)] shadow-xl transition-transform duration-200 ${
+            mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="flex h-14 items-center justify-between border-b border-[var(--adm-border)] px-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F52F4F] text-sm font-bold text-white">
+                花
+              </span>
+              <span className="font-bold">花生管理后台</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(false)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--adm-border)] text-[var(--adm-muted)]"
+              aria-label="关闭侧边栏"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <nav className="flex-1 space-y-0.5 overflow-y-auto p-2.5">
+            {NAV_ITEMS.map(item => {
+              const Icon = item.icon;
+              const active = nav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleSelectNav(item.key)}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium transition-colors ${
+                    active ? 'bg-[#FFF1F3] text-[#F52F4F]' : 'text-[var(--adm-muted)] hover:bg-black/5'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="border-t border-[var(--adm-border)] p-3 text-xs">
+            <p className="truncate font-semibold">{user.displayName}</p>
+            <p className="truncate text-[var(--adm-muted)]">{user.roles.join(', ')}</p>
+          </div>
+        </aside>
+      </div>
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center justify-between gap-3 border-b border-[var(--adm-border)] bg-[var(--adm-card)] px-4">
-          <div className="flex min-w-0 items-center gap-2 text-xs">
-            <span className="text-[var(--adm-muted)]">花生后台</span>
-            <span className="text-[var(--adm-muted)]">/</span>
-            <span className="font-semibold truncate">{currentItem?.label}</span>
+          <div className="flex min-w-0 items-center">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--adm-border)] bg-transparent px-3 text-xs font-medium transition-colors hover:bg-black/5 md:hidden"
+              aria-label="展开侧边栏导航"
+              aria-expanded={mobileDrawerOpen}
+            >
+              <PanelLeft className="h-4 w-4 shrink-0" />
+              <span className="truncate">{currentItem?.label}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDesktopSidebarOpen(v => !v)}
+              className="hidden h-9 items-center gap-2 rounded-lg border border-[var(--adm-border)] bg-transparent px-3 text-xs font-medium transition-colors hover:bg-black/5 md:inline-flex"
+              aria-label={desktopSidebarOpen ? '收起侧边栏' : '展开侧边栏'}
+              aria-expanded={desktopSidebarOpen}
+            >
+              {desktopSidebarOpen ? (
+                <PanelLeftClose className="h-4 w-4 shrink-0" />
+              ) : (
+                <PanelLeft className="h-4 w-4 shrink-0" />
+              )}
+              <span className="truncate">{currentItem?.label}</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
-            <select
-              value={nav}
-              onChange={e => setNav(e.target.value as NavKey)}
-              className="h-8 rounded-lg border border-[var(--adm-border)] bg-transparent px-2 text-xs md:hidden"
-            >
-              {NAV_ITEMS.map(n => (
-                <option key={n.key} value={n.key}>{n.label}</option>
-              ))}
-            </select>
             <button
               type="button"
               onClick={() => setDark(v => !v)}
@@ -251,7 +337,7 @@ export function AdminApp() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-5">
+        <main className="flex-1 overflow-x-hidden overflow-y-auto p-3.5 sm:p-5">
           {nav === 'dashboard' && <DashboardView />}
           {nav === 'events' && <EventsWorkbenchView />}
           {nav === 'contents' && <ContentsView />}

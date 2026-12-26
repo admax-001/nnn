@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { EventCategory, HotEvent } from '@/types/event';
 import { useEventFeed } from '@/hooks/useEventFeed';
 import { useAnalysis } from '@/hooks/useAnalysis';
+import { useAuth } from '@/hooks/useAuth';
 import {
   addComment,
   clearHistory,
@@ -20,6 +21,7 @@ import { Header } from '@/components/Header/Header';
 import { BottomNavigation } from '@/components/BottomNavigation/BottomNavigation';
 import { SideDrawer } from '@/components/SideDrawer/SideDrawer';
 import { SearchPanel } from '@/components/SearchPanel/SearchPanel';
+import { AuthModal, AuthRequiredView } from '@/components/AuthGate/AuthGate';
 import { HomePage } from '@/pages/Home/HomePage';
 import { EventDetailPage } from '@/pages/EventDetail/EventDetailPage';
 import { AnalysisPage } from '@/pages/Analysis/AnalysisPage';
@@ -62,6 +64,7 @@ export function App() {
 
   const { events, loading, reload, hydrateDetail } = useEventFeed();
   const { tasks, activeTask, submitting, runAnalysis, deleteTask } = useAnalysis(reload);
+  const auth = useAuth();
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -79,15 +82,46 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  const isProtectedHash = (hash: string) => {
+    const clean = hash.replace(/^#/, '').split('?')[0];
+    return clean === '/analyze' || clean === '/notifications' || clean === '/profile';
+  };
+
   const navigate = useCallback((hash: string) => {
     const normalized = hash.startsWith('#') ? hash : `#${hash}`;
+    if (!auth.isAuthenticated && isProtectedHash(normalized)) {
+      if (auth.checking) return;
+      showToast('请先登录后再查看与编辑');
+      auth.openLogin(normalized);
+      return;
+    }
     if (window.location.hash !== normalized) {
       window.location.hash = normalized;
     } else {
       setRoute(parseHash());
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [auth, showToast]);
+
+  const handleAuthSuccess = useCallback((redirectTo: string | null) => {
+    showToast('登录成功');
+    if (redirectTo) {
+      const normalized = redirectTo.startsWith('#') ? redirectTo : `#${redirectTo}`;
+      if (window.location.hash !== normalized) {
+        window.location.hash = normalized;
+      } else {
+        setRoute(parseHash());
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [showToast]);
+
+  const handleLogout = useCallback(async () => {
+    await auth.logout();
+    showToast('已退出登录');
+    window.location.hash = '#/';
+    setRoute(parseHash());
+  }, [auth, showToast]);
 
   const openEvent = useCallback(
     (id: string) => {
@@ -224,15 +258,28 @@ export function App() {
             )}
 
             {route.path === '/analyze' && (
-              <AnalysisPage
-                tasks={tasks}
-                activeTask={activeTask}
-                submitting={submitting}
-                onSubmit={runAnalysis}
-                onDeleteTask={deleteTask}
-                onOpenEvent={openEvent}
-                onToast={showToast}
-              />
+              auth.isAuthenticated ? (
+                <AnalysisPage
+                  tasks={tasks}
+                  activeTask={activeTask}
+                  submitting={submitting}
+                  onSubmit={runAnalysis}
+                  onDeleteTask={deleteTask}
+                  onOpenEvent={openEvent}
+                  onToast={showToast}
+                />
+              ) : (
+                <AuthRequiredView
+                  title="登录后使用「分析」"
+                  description="提交链接、视频、图片、文档或文本并保存核查记录，需要登录账号。"
+                  submitting={auth.submitting}
+                  error={auth.error}
+                  onLogin={auth.login}
+                  onRegister={auth.register}
+                  onSuccess={handleAuthSuccess}
+                  onCancel={() => navigate('#/')}
+                />
+              )
             )}
 
             {route.path === '/search' && (
@@ -256,32 +303,60 @@ export function App() {
             )}
 
             {route.path === '/notifications' && (
-              <NotificationsPage
-                events={events}
-                follows={follows}
-                onOpenEvent={openEvent}
-              />
+              auth.isAuthenticated ? (
+                <NotificationsPage
+                  events={events}
+                  follows={follows}
+                  onOpenEvent={openEvent}
+                />
+              ) : (
+                <AuthRequiredView
+                  title="登录后查看「动态」"
+                  description="查看关注事件的最新进展与提醒，需要登录账号。"
+                  submitting={auth.submitting}
+                  error={auth.error}
+                  onLogin={auth.login}
+                  onRegister={auth.register}
+                  onSuccess={handleAuthSuccess}
+                  onCancel={() => navigate('#/')}
+                />
+              )
             )}
 
             {route.path === '/profile' && (
-              <ProfilePage
-                initialTab={profileTab}
-                profile={profile}
-                events={events}
-                tasks={tasks}
-                follows={follows}
-                bookmarks={bookmarks}
-                history={history}
-                allComments={getUserAllComments()}
-                onUpdateProfile={handleUpdateProfile}
-                onOpenEvent={openEvent}
-                onDeleteTask={deleteTask}
-                onClearHistory={() => {
-                  clearHistory();
-                  setHistory([]);
-                }}
-                onToast={showToast}
-              />
+              auth.isAuthenticated ? (
+                <ProfilePage
+                  initialTab={profileTab}
+                  profile={profile}
+                  events={events}
+                  tasks={tasks}
+                  follows={follows}
+                  bookmarks={bookmarks}
+                  history={history}
+                  allComments={getUserAllComments()}
+                  onUpdateProfile={handleUpdateProfile}
+                  onOpenEvent={openEvent}
+                  onDeleteTask={deleteTask}
+                  onClearHistory={() => {
+                    clearHistory();
+                    setHistory([]);
+                  }}
+                  onToast={showToast}
+                  accountName={auth.user?.displayName || auth.user?.username}
+                  onLogout={handleLogout}
+                />
+              ) : (
+                <AuthRequiredView
+                  title="登录后访问「我的」"
+                  description="管理个人资料、分析记录、收藏、关注与浏览历史，需要登录账号。"
+                  submitting={auth.submitting}
+                  error={auth.error}
+                  onLogin={auth.login}
+                  onRegister={auth.register}
+                  onSuccess={handleAuthSuccess}
+                  onCancel={() => navigate('#/')}
+                />
+              )
             )}
 
             {route.path === '/guide' && (
@@ -297,7 +372,7 @@ export function App() {
 
       <BottomNavigation
         currentRoute={route.path}
-        unreadCount={unreadCount}
+        unreadCount={auth.isAuthenticated ? unreadCount : 0}
         onNavigate={navigate}
       />
 
@@ -313,6 +388,19 @@ export function App() {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onNavigate={navigate}
+        userName={auth.user?.displayName || auth.user?.username || null}
+        onOpenLogin={() => auth.openLogin()}
+        onLogout={handleLogout}
+      />
+
+      <AuthModal
+        open={auth.modalOpen}
+        onClose={auth.closeLogin}
+        submitting={auth.submitting}
+        error={auth.error}
+        onLogin={auth.login}
+        onRegister={auth.register}
+        onSuccess={handleAuthSuccess}
       />
 
       <AnimatePresence>

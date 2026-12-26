@@ -1,14 +1,5 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import {
-  Bell,
-  BellOff,
-  Bookmark,
-  MessageCircle,
-  MoreHorizontal,
-  Share2,
-  X,
-} from 'lucide-react';
 import type { HotEvent } from '@/types/event';
 import { getEventStatusMeta } from '@/services/verificationService';
 import { formatShortTime } from '@/utils/date';
@@ -16,14 +7,14 @@ import { formatShortTime } from '@/utils/date';
 interface EventCardProps {
   event: HotEvent;
   index: number;
-  followed: boolean;
-  bookmarked: boolean;
+  followed?: boolean;
+  bookmarked?: boolean;
   extraCommentCount?: number;
   onOpen: (id: string) => void;
-  onToggleFollow: (id: string) => void;
-  onToggleBookmark: (id: string) => void;
-  onShare: (event: HotEvent) => void;
-  onToast: (msg: string) => void;
+  onToggleFollow?: (id: string) => void;
+  onToggleBookmark?: (id: string) => void;
+  onShare?: (event: HotEvent) => void;
+  onToast?: (msg: string) => void;
 }
 
 const ASPECT_CLASS: Record<HotEvent['coverAspect'], string> = {
@@ -32,20 +23,8 @@ const ASPECT_CLASS: Record<HotEvent['coverAspect'], string> = {
   '1/1': 'aspect-square',
 };
 
-export function EventCard({
-  event,
-  index,
-  followed,
-  bookmarked,
-  extraCommentCount = 0,
-  onOpen,
-  onToggleFollow,
-  onToggleBookmark,
-  onShare,
-  onToast,
-}: EventCardProps) {
+export function EventCard({ event, index, onOpen }: EventCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const statusMeta = getEventStatusMeta(event.status);
 
   return (
@@ -95,7 +74,7 @@ export function EventCard({
           )}
         </div>
 
-        <div className="px-3 pt-2.5">
+        <div className="px-3 pb-3 pt-2.5">
           <h3 className="line-clamp-2 font-display text-[14px] font-semibold leading-[1.42] text-[#303030] sm:text-[15px]">
             {event.title}
           </h3>
@@ -111,103 +90,6 @@ export function EventCard({
           </p>
         </div>
       </button>
-
-      <div className="mt-1.5 flex items-center justify-between border-t border-[#F6F6F6] px-2 py-1.5">
-        <div className="flex items-center gap-0.5">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.9 }}
-            onClick={() => onToggleFollow(event.id)}
-            className={`inline-flex h-8 items-center gap-1 rounded-full px-2 text-[11.5px] tabular-nums transition-colors ${
-              followed ? 'bg-[#FFF1F3] font-medium text-[#F52F4F]' : 'text-[#888888] hover:bg-[#F5F5F5] hover:text-[#303030]'
-            }`}
-            aria-label={followed ? '取消关注' : '关注事件'}
-          >
-            {followed ? <Bell className="h-3.5 w-3.5 fill-current" /> : <Bell className="h-3.5 w-3.5" />}
-            <span>{event.followCount + (followed ? 1 : 0)}</span>
-          </motion.button>
-
-          <button
-            type="button"
-            onClick={() => onOpen(event.id)}
-            className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[11.5px] text-[#888888] tabular-nums transition-colors hover:bg-[#F5F5F5] hover:text-[#303030]"
-            aria-label={`查看 ${event.commentCount + extraCommentCount} 条评论`}
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            <span>{event.commentCount + extraCommentCount}</span>
-          </button>
-        </div>
-
-        <div className="flex items-center">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.88 }}
-            onClick={() => onToggleBookmark(event.id)}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              bookmarked ? 'text-[#F52F4F]' : 'text-[#888888] hover:bg-[#F5F5F5] hover:text-[#303030]'
-            }`}
-            aria-label={bookmarked ? '取消收藏' : '收藏事件'}
-          >
-            <Bookmark className={`h-3.5 w-3.5 ${bookmarked ? 'fill-current' : ''}`} />
-          </motion.button>
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen(v => !v)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#888888] transition-colors hover:bg-[#F5F5F5] hover:text-[#303030]"
-            aria-label="更多操作"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
-      {menuOpen && (
-        <div className="absolute bottom-11 right-2 z-20 w-36 overflow-hidden rounded-xl border border-[#ECECEC] bg-white py-1 shadow-lg">
-          <button
-            type="button"
-            onClick={() => {
-              onShare(event);
-              setMenuOpen(false);
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] text-[#303030] hover:bg-[#F7F7F7]"
-          >
-            <Share2 className="h-3.5 w-3.5 text-[#888888]" />
-            <span>分享链接</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onToggleFollow(event.id);
-              setMenuOpen(false);
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] text-[#303030] hover:bg-[#F7F7F7]"
-          >
-            {followed ? (
-              <>
-                <BellOff className="h-3.5 w-3.5 text-[#888888]" />
-                <span>取消关注</span>
-              </>
-            ) : (
-              <>
-                <Bell className="h-3.5 w-3.5 text-[#888888]" />
-                <span>关注进展</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onToast('已记录反馈，我们将持续核查该事件线索。');
-              setMenuOpen(false);
-            }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] text-[#888888] hover:bg-[#F7F7F7]"
-          >
-            <X className="h-3.5 w-3.5" />
-            <span>反馈线索误差</span>
-          </button>
-        </div>
-      )}
     </motion.article>
   );
 }

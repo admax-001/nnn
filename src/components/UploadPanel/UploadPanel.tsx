@@ -136,10 +136,10 @@ export function UploadPanel({ submitting, activeTask, onSubmit, onToast }: Uploa
                   setMode(m.key);
                   setError(null);
                 }}
-                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors ${
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors ${
                   active
-                    ? 'bg-[#F52F4F] text-white'
-                    : 'text-[#666666] hover:bg-[#F5F5F5] hover:text-[#303030]'
+                    ? 'bg-[#EFEFEF] font-semibold text-[#303030]'
+                    : 'font-medium text-[#666666] hover:bg-[#F5F5F5] hover:text-[#303030]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />

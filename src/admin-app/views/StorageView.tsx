@@ -240,24 +240,24 @@ export function StorageView() {
             placeholder="https://tk.wyzshy.dpdns.org/file/..."
             className="h-9 w-full rounded-lg border border-[var(--adm-border)] bg-transparent px-3 text-xs"
           />
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={regName}
               onChange={e => setRegName(e.target.value)}
               placeholder="文件名称"
-              className="h-9 flex-1 rounded-lg border border-[var(--adm-border)] bg-transparent px-3 text-xs"
+              className="h-10 w-full min-w-0 flex-1 rounded-lg border border-[var(--adm-border)] bg-transparent px-3 text-xs sm:h-9"
             />
             <select
               value={regMime}
               onChange={e => setRegMime(e.target.value)}
-              className="h-9 rounded-lg border border-[var(--adm-border)] bg-transparent px-2 text-xs"
+              className="h-10 w-full rounded-lg border border-[var(--adm-border)] bg-transparent px-2 text-xs sm:h-9 sm:w-auto"
             >
               <option value="video/mp4">video/mp4</option>
               <option value="image/jpeg">image/jpeg</option>
               <option value="image/png">image/png</option>
             </select>
-            <button type="submit" className="h-9 shrink-0 rounded-lg bg-[#303030] px-3.5 text-xs font-medium text-white">
+            <button type="submit" className="h-10 w-full shrink-0 rounded-lg bg-[#303030] px-3.5 text-xs font-medium text-white sm:h-9 sm:w-auto">
               登记
             </button>
           </div>

@@ -22,6 +22,8 @@ interface ProfilePageProps {
   onDeleteTask: (task: AnalysisTaskRecord) => void;
   onClearHistory: () => void;
   onToast: (msg: string) => void;
+  accountName?: string | null;
+  onLogout?: () => void;
 }
 
 const TABS: Array<{ key: ProfileTab; label: string; icon: typeof Layers }> = [
@@ -47,6 +49,8 @@ export function ProfilePage({
   onDeleteTask,
   onClearHistory,
   onToast,
+  accountName,
+  onLogout,
 }: ProfilePageProps) {
   const [tab, setTab] = useState<ProfileTab>(initialTab);
   const [editing, setEditing] = useState(false);
@@ -85,18 +89,31 @@ export function ProfilePage({
               <h1 className="font-display text-[19px] font-bold text-[#303030]">
                 {profile.nickname}
               </h1>
-              <p className="mt-0.5 text-[13px] text-[#777777]">{profile.bio}</p>
+              <p className="mt-0.5 text-[13px] text-[#777777]">
+                {accountName ? `账号：${accountName} · ` : ''}{profile.bio}
+              </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setEditing(v => !v)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E5E5E5] px-3.5 text-[12.5px] font-medium text-[#444444] hover:bg-[#F7F7F7]"
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            <span>{editing ? '取消' : '编辑资料'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(v => !v)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E5E5E5] px-3.5 text-[12.5px] font-medium text-[#444444] hover:bg-[#F7F7F7]"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              <span>{editing ? '取消' : '编辑资料'}</span>
+            </button>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="inline-flex h-9 items-center rounded-full border border-[#F5DCE1] bg-[#FFF8F9] px-3.5 text-[12.5px] font-medium text-[#F52F4F] hover:bg-[#FFF1F3]"
+              >
+                退出登录
+              </button>
+            )}
+          </div>
         </div>
 
         {editing && (

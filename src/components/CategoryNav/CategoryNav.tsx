@@ -29,7 +29,7 @@ export function CategoryNav({ active, onChange }: CategoryNavProps) {
                 onClick={() => onChange(cat)}
                 className={`relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] leading-none transition-colors ${
                   isActive
-                    ? 'font-semibold text-white'
+                    ? 'font-semibold text-[#303030]'
                     : 'font-medium text-[#666666] hover:bg-[#F5F5F5] hover:text-[#303030]'
                 }`}
                 style={{ minHeight: 36 }}
@@ -38,7 +38,7 @@ export function CategoryNav({ active, onChange }: CategoryNavProps) {
                   <motion.span
                     layoutId="peanut-cat-pill"
                     transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    className="absolute inset-0 rounded-full bg-[#F52F4F]"
+                    className="absolute inset-0 rounded-full bg-[#EFEFEF]"
                   />
                 )}
                 <span className="relative z-10">{cat}</span>

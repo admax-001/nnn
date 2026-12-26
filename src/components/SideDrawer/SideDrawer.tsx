@@ -18,6 +18,9 @@ interface SideDrawerProps {
   open: boolean;
   onClose: () => void;
   onNavigate: (hash: string) => void;
+  userName?: string | null;
+  onOpenLogin?: () => void;
+  onLogout?: () => void;
 }
 
 const MENU_GROUPS = [
@@ -46,7 +49,7 @@ const MENU_GROUPS = [
   },
 ];
 
-export function SideDrawer({ open, onClose, onNavigate }: SideDrawerProps) {
+export function SideDrawer({ open, onClose, onNavigate, userName, onOpenLogin, onLogout }: SideDrawerProps) {
   return (
     <AnimatePresence>
       {open && (
@@ -121,10 +124,40 @@ export function SideDrawer({ open, onClose, onNavigate }: SideDrawerProps) {
               </div>
             </div>
 
-            <div className="pb-safe border-t border-[#F0F0F0] p-4">
+            <div className="pb-safe space-y-2 border-t border-[#F0F0F0] p-4">
+              {userName ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#F7F7F8] px-3 py-2 text-[13px]">
+                  <span className="truncate font-medium text-[#303030]">已登录：{userName}</span>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onLogout();
+                        onClose();
+                      }}
+                      className="shrink-0 text-[12px] font-medium text-[#F52F4F] hover:underline"
+                    >
+                      退出登录
+                    </button>
+                  )}
+                </div>
+              ) : (
+                onOpenLogin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenLogin();
+                    }}
+                    className="flex h-10 w-full items-center justify-center rounded-xl bg-[#F52F4F] text-[13.5px] font-semibold text-white hover:bg-[#DE2342]"
+                  >
+                    登录 / 注册账号
+                  </button>
+                )
+              )}
               <a
                 href="/admin/"
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] text-[13.5px] font-medium text-[#444444] transition-colors hover:bg-[#F2F2F2]"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#EAEAEA] bg-[#FAFAFA] text-[13px] font-medium text-[#444444] transition-colors hover:bg-[#F2F2F2]"
               >
                 <Wrench className="h-4 w-4" />
                 <span>进入管理后台</span>

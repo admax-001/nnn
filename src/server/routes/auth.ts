@@ -38,33 +38,52 @@ const bootstrapSchema = z.object({
 
 export const authRoutes = new Hono<PeanutHonoEnv>();
 
+function isMissingTableError(err: unknown): boolean {
+  const msg = String((err as any)?.message || err || '').toLowerCase();
+  return msg.includes('no such table') || msg.includes('no such column');
+}
+
 authRoutes.get('/status', async c => {
-  const adminRow = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS count FROM users u
-     INNER JOIN user_roles ur ON ur.user_id = u.id
-     INNER JOIN roles r ON r.id = ur.role_id
-     WHERE r.code = 'super_admin' AND u.deleted_at IS NULL`
-  ).first<{ count: number }>();
+  try {
+    const adminRow = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS count FROM users u
+       INNER JOIN user_roles ur ON ur.user_id = u.id
+       INNER JOIN roles r ON r.id = ur.role_id
+       WHERE r.code = 'super_admin' AND u.deleted_at IS NULL`
+    ).first<{ count: number }>();
 
-  const legacyRow = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS count FROM admin_users WHERE is_admin = 1'
-  ).first<{ count: number }>().catch(() => ({ count: 0 }));
+    const legacyRow = await c.env.DB.prepare(
+      'SELECT COUNT(*) AS count FROM admin_users WHERE is_admin = 1'
+    ).first<{ count: number }>().catch(() => ({ count: 0 }));
 
-  const hasAdmin = Number(adminRow?.count || 0) > 0 || Number(legacyRow?.count || 0) > 0;
-  const user = c.get('user');
+    const hasAdmin = Number(adminRow?.count || 0) > 0 || Number(legacyRow?.count || 0) > 0;
+    const user = c.get('user');
 
-  return c.json(
-    okPayload(
-      {
-        hasAdmin,
-        needsSetup: !hasAdmin,
-        authenticated: Boolean(user),
-        user,
-        turnstileEnabled: Boolean(c.env.TURNSTILE_SECRET_KEY),
-      },
-      c.get('requestId')
-    )
-  );
+    return c.json(
+      okPayload(
+        {
+          hasAdmin,
+          needsSetup: !hasAdmin,
+          authenticated: Boolean(user),
+          user,
+          turnstileEnabled: Boolean(c.env.TURNSTILE_SECRET_KEY),
+        },
+        c.get('requestId')
+      )
+    );
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      return c.json(
+        errPayload(
+          'SCHEMA_MIGRATION_REQUIRED',
+          'D1 数据库尚未完成迁移，请先执行 migrations/0006_peanut_full_backend.sql 后再初始化管理员。',
+          c.get('requestId')
+        ),
+        503
+      );
+    }
+    throw err;
+  }
 });
 
 authRoutes.get('/me', c => {
@@ -77,18 +96,32 @@ authRoutes.post('/bootstrap', async c => {
   if (!isSameOriginRequest(c.req.raw)) {
     return c.json(errPayload('CSRF_REJECTED', '仅允许同源请求。', c.get('requestId')), 403);
   }
-  const existing = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS count FROM users u
-     INNER JOIN user_roles ur ON ur.user_id = u.id
-     INNER JOIN roles r ON r.id = ur.role_id
-     WHERE r.code = 'super_admin' AND u.deleted_at IS NULL`
-  ).first<{ count: number }>();
-  const legacyCount = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS count FROM admin_users WHERE is_admin = 1'
-  ).first<{ count: number }>().catch(() => ({ count: 0 }));
+  try {
+    const existing = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS count FROM users u
+       INNER JOIN user_roles ur ON ur.user_id = u.id
+       INNER JOIN roles r ON r.id = ur.role_id
+       WHERE r.code = 'super_admin' AND u.deleted_at IS NULL`
+    ).first<{ count: number }>();
+    const legacyCount = await c.env.DB.prepare(
+      'SELECT COUNT(*) AS count FROM admin_users WHERE is_admin = 1'
+    ).first<{ count: number }>().catch(() => ({ count: 0 }));
 
-  if (Number(existing?.count || 0) > 0 || Number(legacyCount?.count || 0) > 0) {
-    return c.json(errPayload('ALREADY_BOOTSTRAPPED', '系统已存在管理员账号，禁止重复初始化。', c.get('requestId')), 409);
+    if (Number(existing?.count || 0) > 0 || Number(legacyCount?.count || 0) > 0) {
+      return c.json(errPayload('ALREADY_BOOTSTRAPPED', '系统已存在管理员账号，禁止重复初始化。', c.get('requestId')), 409);
+    }
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      return c.json(
+        errPayload(
+          'SCHEMA_MIGRATION_REQUIRED',
+          'D1 数据库尚未完成迁移，请先执行 migrations/0006_peanut_full_backend.sql 后再初始化管理员。',
+          c.get('requestId')
+        ),
+        503
+      );
+    }
+    throw err;
   }
 
   const parsed = bootstrapSchema.safeParse(await c.req.json().catch(() => null));
@@ -207,12 +240,27 @@ authRoutes.post('/login', async c => {
     return c.json(errPayload('TURNSTILE_FAILED', '人机验证未通过。', c.get('requestId')), 403);
   }
 
-  let userRow = await c.env.DB.prepare(
-    `SELECT id, username, password_hash, status FROM users
-     WHERE (username = ? OR email = ?) AND deleted_at IS NULL LIMIT 1`
-  )
-    .bind(parsed.data.username, parsed.data.username)
-    .first<{ id: number; username: string; password_hash: string; status: string }>();
+  let userRow: { id: number; username: string; password_hash: string; status: string } | null = null;
+  try {
+    userRow = await c.env.DB.prepare(
+      `SELECT id, username, password_hash, status FROM users
+       WHERE (username = ? OR email = ?) AND deleted_at IS NULL LIMIT 1`
+    )
+      .bind(parsed.data.username, parsed.data.username)
+      .first<{ id: number; username: string; password_hash: string; status: string }>();
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      return c.json(
+        errPayload(
+          'SCHEMA_MIGRATION_REQUIRED',
+          'D1 数据库尚未完成迁移，请先执行 migrations/0006_peanut_full_backend.sql。另外后台不再使用 ADMIN_PASSWORD 环境变量登录，请迁移后首次访问后台创建唯一超级管理员。',
+          c.get('requestId')
+        ),
+        503
+      );
+    }
+    throw err;
+  }
 
   let userId: number | null = null;
   if (userRow) {
