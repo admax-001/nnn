@@ -2,8 +2,6 @@
 -- 保留现有 legacy 表（admin_users, posts, categories, tags, comments, content_analyses 等）以确保零中断兼容。
 -- 仅保存非敏感配置与元数据，绝不写入明文 Token 或默认弱密码。
 
-PRAGMA foreign_keys = ON;
-
 -- 1. 用户与 RBAC 权限系统
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

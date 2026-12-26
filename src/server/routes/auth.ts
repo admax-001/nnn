@@ -178,53 +178,67 @@ authRoutes.post('/register', async c => {
   if (!isSameOriginRequest(c.req.raw)) {
     return c.json(errPayload('CSRF_REJECTED', '仅允许同源请求。', c.get('requestId')), 403);
   }
-  const setting = await c.env.DB.prepare(
-    "SELECT setting_value FROM system_settings WHERE setting_key = 'auth.allow_registration' LIMIT 1"
-  ).first<{ setting_value: string }>();
-  if (setting?.setting_value === 'false') {
-    return c.json(errPayload('REGISTRATION_DISABLED', '当前暂未开放自助注册。', c.get('requestId')), 403);
-  }
+  try {
+    const setting = await c.env.DB.prepare(
+      "SELECT setting_value FROM system_settings WHERE setting_key = 'auth.allow_registration' LIMIT 1"
+    ).first<{ setting_value: string }>();
+    if (setting?.setting_value === 'false') {
+      return c.json(errPayload('REGISTRATION_DISABLED', '当前暂未开放自助注册。', c.get('requestId')), 403);
+    }
 
-  const parsed = registerSchema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) {
-    return c.json(errPayload('VALIDATION_ERROR', '注册参数无效，密码至少需要 8 位。', c.get('requestId')), 400);
-  }
-  const humanOk = await verifyTurnstile(parsed.data.turnstileToken, c.env);
-  if (!humanOk) {
-    return c.json(errPayload('TURNSTILE_FAILED', '人机验证未通过，请重试。', c.get('requestId')), 403);
-  }
+    const parsed = registerSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(errPayload('VALIDATION_ERROR', '注册参数无效，密码至少需要 8 位。', c.get('requestId')), 400);
+    }
+    const humanOk = await verifyTurnstile(parsed.data.turnstileToken, c.env);
+    if (!humanOk) {
+      return c.json(errPayload('TURNSTILE_FAILED', '人机验证未通过，请重试。', c.get('requestId')), 403);
+    }
 
-  const dup = await c.env.DB.prepare('SELECT id FROM users WHERE username = ? LIMIT 1')
-    .bind(parsed.data.username)
-    .first();
-  if (dup) {
-    return c.json(errPayload('USERNAME_EXISTS', '该用户名已被占用。', c.get('requestId')), 409);
-  }
+    const dup = await c.env.DB.prepare('SELECT id FROM users WHERE username = ? LIMIT 1')
+      .bind(parsed.data.username)
+      .first();
+    if (dup) {
+      return c.json(errPayload('USERNAME_EXISTS', '该用户名已被占用。', c.get('requestId')), 409);
+    }
 
-  const hash = await hashPasswordPbkdf2(parsed.data.password);
-  const emailVal = parsed.data.email?.trim() || null;
-  const ins = await c.env.DB.prepare(
-    `INSERT INTO users (username, email, password_hash, display_name, status)
-     VALUES (?, ?, ?, ?, 'active')`
-  )
-    .bind(parsed.data.username, emailVal, hash, parsed.data.displayName || parsed.data.username)
-    .run();
-  const userId = Number(ins.meta?.last_row_id || 0);
-
-  const userRole = await c.env.DB.prepare("SELECT id FROM roles WHERE code = 'user' LIMIT 1").first<{ id: number }>();
-  if (userRole) {
-    await c.env.DB.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')
-      .bind(userId, userRole.id)
+    const hash = await hashPasswordPbkdf2(parsed.data.password);
+    const emailVal = parsed.data.email?.trim() || null;
+    const ins = await c.env.DB.prepare(
+      `INSERT INTO users (username, email, password_hash, display_name, status)
+       VALUES (?, ?, ?, ?, 'active')`
+    )
+      .bind(parsed.data.username, emailVal, hash, parsed.data.displayName || parsed.data.username)
       .run();
-  }
+    const userId = Number(ins.meta?.last_row_id || 0);
 
-  const user = await loadUserWithRbac(c.env, userId);
-  const sess = await createUserSession(c.env, c.req.raw, userId);
-  return c.json(
-    okPayload({ user, token: sess.sessionToken, expiresAt: sess.expiresAt }, c.get('requestId')),
-    201,
-    { 'Set-Cookie': sess.cookieHeader }
-  );
+    const userRole = await c.env.DB.prepare("SELECT id FROM roles WHERE code = 'user' LIMIT 1").first<{ id: number }>();
+    if (userRole) {
+      await c.env.DB.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')
+        .bind(userId, userRole.id)
+        .run();
+    }
+
+    const user = await loadUserWithRbac(c.env, userId);
+    const sess = await createUserSession(c.env, c.req.raw, userId);
+    return c.json(
+      okPayload({ user, token: sess.sessionToken, expiresAt: sess.expiresAt }, c.get('requestId')),
+      201,
+      { 'Set-Cookie': sess.cookieHeader }
+    );
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      return c.json(
+        errPayload(
+          'SCHEMA_MIGRATION_REQUIRED',
+          'D1 数据库尚未完成迁移，请先执行 migrations/0006_peanut_full_backend.sql 后再注册账号。',
+          c.get('requestId')
+        ),
+        503
+      );
+    }
+    throw err;
+  }
 });
 
 authRoutes.post('/login', async c => {

@@ -30,6 +30,14 @@ jobs:
           bun run test:contract
           node test/backend.test.mjs
 
+      - name: Apply remote D1 migrations (main branch only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: d1 migrations apply nnn --remote
+
       - name: Deploy to Cloudflare Workers (main branch only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: cloudflare/wrangler-action@v3
